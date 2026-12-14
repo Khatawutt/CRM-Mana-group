@@ -1,0 +1,159 @@
+// MANA Smart CRM — Phase 1 database schema (Development only).
+// Money is stored as integer satang (1 THB = 100 satang) to avoid rounding errors.
+import {
+  pgTable,
+  serial,
+  text,
+  integer,
+  boolean,
+  timestamp,
+  date,
+  jsonb,
+  uniqueIndex,
+  index,
+} from "drizzle-orm/pg-core";
+
+export const ROLES = ["owner", "bom", "supervisor", "staff"] as const;
+export type Role = (typeof ROLES)[number];
+
+// ── Organization ────────────────────────────────────────────────
+export const branches = pgTable("branches", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(), // GARDEN / RATCHAYOTHIN
+  name: text("name").notNull(),
+  concept: text("concept"),
+  active: boolean("active").notNull().default(true),
+});
+
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  role: text("role", { enum: ROLES }).notNull(),
+  // null = all branches (owner / BOM). Supervisor & staff are scoped to one branch.
+  branchId: integer("branch_id").references(() => branches.id),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ── Customer ────────────────────────────────────────────────────
+export const customers = pgTable(
+  "customers",
+  {
+    id: serial("id").primaryKey(),
+    code: text("code").notNull().unique(), // MANA-000001, shared by both branches
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name"),
+    nickname: text("nickname"),
+    phone: text("phone").notNull(), // normalized digits only, e.g. 0812345678
+    lineId: text("line_id"),
+    email: text("email"),
+    birthday: date("birthday"),
+    preferredBranchId: integer("preferred_branch_id").references(() => branches.id),
+    favoriteMenu: text("favorite_menu"),
+    // Sensitive: restricted, never used for marketing.
+    dietaryInfo: text("dietary_info"),
+    isCorporate: boolean("is_corporate").notNull().default(false),
+    companyName: text("company_name"),
+    source: text("source"), // walk-in / QR / LINE / website ...
+    registeredBranchId: integer("registered_branch_id").references(() => branches.id),
+    createdById: integer("created_by_id").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("customers_phone_uq").on(t.phone), index("customers_name_idx").on(t.firstName)],
+);
+
+export const CONSENT_TYPES = ["privacy_notice", "marketing"] as const;
+
+// Append-only consent history (PDPA): latest row per type is the current state.
+export const customerConsents = pgTable("customer_consents", {
+  id: serial("id").primaryKey(),
+  customerId: integer("customer_id").notNull().references(() => customers.id),
+  type: text("type", { enum: CONSENT_TYPES }).notNull(),
+  granted: boolean("granted").notNull(),
+  channel: text("channel"), // counter / LINE / web
+  recordedById: integer("recorded_by_id").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ── Membership ──────────────────────────────────────────────────
+// Tier values are configurable. Defaults are placeholders, NOT approved business rules.
+export const membershipTiers = pgTable("membership_tiers", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(), // MEMBER / SILVER / GOLD / SIGNATURE
+  name: text("name").notNull(),
+  subtitle: text("subtitle"),
+  rank: integer("rank").notNull(),
+  // Spending in the last 12 months needed to reach this tier (satang).
+  minSpend12mSatang: integer("min_spend_12m_satang").notNull().default(0),
+  // Points earned per 100 THB spent (x100 to allow decimals: 150 = 1.5 pts).
+  pointsPer100BahtX100: integer("points_per_100_baht_x100").notNull().default(0),
+  benefits: text("benefits"),
+  approved: boolean("approved").notNull().default(false),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const memberships = pgTable("memberships", {
+  id: serial("id").primaryKey(),
+  customerId: integer("customer_id").notNull().unique().references(() => customers.id),
+  tierId: integer("tier_id").notNull().references(() => membershipTiers.id),
+  joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  tierChangedAt: timestamp("tier_changed_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const POINT_ENTRY_TYPES = ["earn", "redeem", "adjust", "expire", "reverse"] as const;
+
+// Points can only change through ledger rows. Balance = SUM(points).
+export const pointsLedger = pgTable("points_ledger", {
+  id: serial("id").primaryKey(),
+  customerId: integer("customer_id").notNull().references(() => customers.id),
+  type: text("type", { enum: POINT_ENTRY_TYPES }).notNull(),
+  points: integer("points").notNull(),
+  reason: text("reason"),
+  transactionId: integer("transaction_id").references(() => transactions.id),
+  branchId: integer("branch_id").references(() => branches.id),
+  createdById: integer("created_by_id").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ── Transaction ─────────────────────────────────────────────────
+export const transactions = pgTable(
+  "transactions",
+  {
+    id: serial("id").primaryKey(),
+    customerId: integer("customer_id").references(() => customers.id),
+    branchId: integer("branch_id").notNull().references(() => branches.id),
+    // Bill number from POS (or manual). Unique per branch to block double posting.
+    billNo: text("bill_no").notNull(),
+    source: text("source").notNull().default("manual"), // manual / pos
+    netAmountSatang: integer("net_amount_satang").notNull(),
+    guests: integer("guests"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    note: text("note"),
+    createdById: integer("created_by_id").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("transactions_branch_bill_uq").on(t.branchId, t.billNo),
+    index("transactions_customer_idx").on(t.customerId),
+    index("transactions_occurred_idx").on(t.occurredAt),
+  ],
+);
+
+// ── Governance ──────────────────────────────────────────────────
+export const auditLogs = pgTable(
+  "audit_logs",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id").references(() => users.id),
+    action: text("action").notNull(),
+    entity: text("entity").notNull(),
+    entityId: text("entity_id"),
+    branchId: integer("branch_id").references(() => branches.id),
+    details: jsonb("details"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("audit_created_idx").on(t.createdAt)],
+);

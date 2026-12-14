@@ -1,36 +1,57 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MANA Smart CRM — Development (Phase 1: Core CRM)
 
-## Getting Started
+ระบบ CRM กลางของ MANA Group (MANA Garden + MANA Ratchayothin) ตาม System Specification v1.0 แนวทาง C
+**Development only · ข้อมูลจำลองทั้งหมด · ไม่เชื่อม Production / POS / LINE และไม่ส่งข้อความถึงลูกค้า**
 
-First, run the development server:
+## เริ่มใช้งานบนเครื่อง
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```powershell
+npm install
+npm run db:reset   # สร้างฐานข้อมูลในเครื่อง (.data/pglite) + ข้อมูลจำลอง 320 ลูกค้า (ปิด dev server ก่อน)
+npm run dev        # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+ต้องมีไฟล์ `.env.local` ที่มี `AUTH_SECRET=...` (สร้างไว้แล้วบนเครื่องนี้ ไม่ถูก commit)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+บัญชีทดลอง (รหัสผ่าน `demo1234`)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| อีเมล | บทบาท | ขอบเขต |
+|---|---|---|
+| owner@demo.local | Owner | ทุกสาขา |
+| bom@demo.local | BOM | ทุกสาขา |
+| sup.garden@demo.local | Supervisor | MANA Garden |
+| staff.garden@demo.local | Staff | MANA Garden |
+| staff.ratcha@demo.local | Staff | MANA Ratchayothin |
 
-## Learn More
+## สิ่งที่มีใน Phase 1
 
-To learn more about Next.js, take a look at the following resources:
+| Module | หน้าจอ / ความสามารถ |
+|---|---|
+| CRM-01 Customer | สมัครสมาชิก (ตรวจเบอร์ซ้ำ รองรับ +66) ค้นหา แก้ไข โปรไฟล์ ประวัติ บันทึกการใช้บริการ |
+| CRM-02 Membership | 4 ระดับ MEMBER / SILVER / GOLD / SIGNATURE ปรับเกณฑ์และอัตราแต้มได้ (BOM) · Points Ledger · ปรับแต้มต้องมีเหตุผล |
+| CRM-03 (manual) | บันทึกบิลด้วยมือ กันบันทึกบิลซ้ำต่อสาขา (รอเชื่อม POS ใน Phase 3) |
+| CRM-04 Dashboard | Total Members, New Customers, Repeat Rate, Avg Spending, VIP, Member Revenue, Retention, ยอดตามสาขา, Segment, At-Risk |
+| CRM-11 Admin | สิทธิ์ 4 ระดับตรวจฝั่ง Server · Audit Log · ความยินยอม PDPA แยก Privacy Notice กับการตลาด |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+กฎสำคัญ
+- ค่าระดับสมาชิกและอัตราแต้มเป็น **ค่าทดลอง ยังไม่อนุมัติ** (`src/lib/membership.ts`) แก้ได้ที่หน้า Membership
+- เกณฑ์ Segment (RFM-lite) อยู่ที่ `src/lib/segments.ts` ต้องปรับจากข้อมูลจริงก่อน Go-live
+- Staff เห็นเบอร์แบบปิดบางส่วน ไม่เห็นยอดใช้จ่าย และต้องค้นหาอย่างน้อย 3 ตัวอักษร
+- ข้อมูลแพ้อาหารแสดงเพื่อความปลอดภัยในการบริการ ไม่ใช้เพื่อการตลาด
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## เทคโนโลยี
 
-## Deploy on Vercel
+Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · Drizzle ORM · PostgreSQL (PGlite ในเครื่อง) · Auth.js v5 · Zod · Vitest
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+ฐานข้อมูลตอนนี้ใช้ PGlite (PostgreSQL ในเครื่อง) เพื่อไม่ต้องสร้าง Cloud ใด ๆ
+เมื่อได้รับอนุมัติให้สร้าง Neon (`mana-crm-development`) จะเปลี่ยนแค่ `src/db/index.ts` เป็น driver ของ Neon โดยใช้ schema และ migration (`drizzle/`) เดิม
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## คำสั่ง
+
+| คำสั่ง | ใช้ทำอะไร |
+|---|---|
+| `npm run dev` | เปิดระบบบนเครื่อง |
+| `npm run db:reset` | ล้างและสร้างข้อมูลจำลองใหม่ (ปิด dev server ก่อน) |
+| `npm run db:generate` | สร้าง migration หลังแก้ `src/db/schema.ts` |
+| `npm test` | Unit test กฎ Membership / Segment / สิทธิ์ / เบอร์โทร |
+| `npm run typecheck` · `npm run lint` | ตรวจโค้ด |

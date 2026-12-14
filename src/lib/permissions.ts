@@ -1,0 +1,29 @@
+// Role matrix from Spec v1.0 §7. Enforced on the server (pages + server actions),
+// not only by hiding buttons.
+import type { Role } from "@/db/schema";
+
+export const PERMISSIONS = {
+  "dashboard.all": ["owner", "bom"],
+  "dashboard.own": ["owner", "bom", "supervisor"],
+  "customer.create": ["bom", "supervisor", "staff"],
+  "customer.search": ["owner", "bom", "supervisor", "staff"], // staff: limited view
+  "customer.viewFull": ["owner", "bom", "supervisor"], // spending, full phone, notes
+  "customer.edit": ["bom", "supervisor"],
+  "visit.record": ["bom", "supervisor", "staff"],
+  "points.adjust": ["bom"], // supervisor: needs approval (Phase 2)
+  "settings.manage": ["bom"],
+  "audit.view": ["owner", "bom"],
+} as const satisfies Record<string, readonly Role[]>;
+
+export type Permission = keyof typeof PERMISSIONS;
+
+export function can(role: Role, perm: Permission) {
+  return (PERMISSIONS[perm] as readonly Role[]).includes(role);
+}
+
+export const ROLE_LABEL: Record<Role, string> = {
+  owner: "Owner",
+  bom: "BOM",
+  supervisor: "Supervisor",
+  staff: "Staff",
+};

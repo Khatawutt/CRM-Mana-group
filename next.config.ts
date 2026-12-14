@@ -1,9 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Internal back-office app: every page is per-user and dynamic, so Cache Components
+  // and partial prefetching are left off for now.
+  serverExternalPackages: ["@electric-sql/pglite"],
+  poweredByHeader: false,
+  devIndicators: { position: "bottom-right" }, // keep the sidebar sign-out button clear
   turbopack: {
     rules: {
       "*.css": {

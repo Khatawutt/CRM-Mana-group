@@ -1,0 +1,79 @@
+"use client";
+
+import { useActionState } from "react";
+import { adjustPointsAction, recordVisitAction, type FormState } from "../actions";
+
+function Msg({ state }: { state: FormState }) {
+  if (!state) return null;
+  if (state.error) return <p className="text-sm text-danger">{state.error}</p>;
+  if (state.ok) return <p className="text-sm text-success">✓ {state.ok}</p>;
+  return null;
+}
+
+export function RecordVisitForm({
+  customerId,
+  branches,
+  lockedBranchId,
+}: {
+  customerId: number;
+  branches: { id: number; name: string }[];
+  lockedBranchId: number | null;
+}) {
+  const [state, action, pending] = useActionState(recordVisitAction, null);
+  return (
+    <form action={action} className="space-y-3">
+      <input type="hidden" name="customerId" value={customerId} />
+      <div className="grid grid-cols-2 gap-3">
+        <div className="col-span-2">
+          <label className="label" htmlFor="branchId">สาขา</label>
+          {lockedBranchId ? (
+            <p className="input bg-ivory">{branches.find((b) => b.id === lockedBranchId)?.name}</p>
+          ) : (
+            <select id="branchId" name="branchId" className="input">
+              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          )}
+        </div>
+        <div>
+          <label className="label" htmlFor="billNo">เลขที่บิล</label>
+          <input id="billNo" name="billNo" required className="input" placeholder="POS bill no." />
+        </div>
+        <div>
+          <label className="label" htmlFor="amount">ยอดสุทธิ (บาท)</label>
+          <input id="amount" name="amount" type="number" min="1" step="0.01" required className="input" />
+        </div>
+        <div>
+          <label className="label" htmlFor="guests">จำนวนคน</label>
+          <input id="guests" name="guests" type="number" min="1" className="input" />
+        </div>
+        <div>
+          <label className="label" htmlFor="note">หมายเหตุ</label>
+          <input id="note" name="note" className="input" />
+        </div>
+      </div>
+      <Msg state={state} />
+      <button className="btn-primary w-full" disabled={pending}>{pending ? "กำลังบันทึก…" : "บันทึกการใช้บริการ"}</button>
+    </form>
+  );
+}
+
+export function AdjustPointsForm({ customerId }: { customerId: number }) {
+  const [state, action, pending] = useActionState(adjustPointsAction, null);
+  return (
+    <form action={action} className="space-y-3">
+      <input type="hidden" name="customerId" value={customerId} />
+      <div className="grid grid-cols-3 gap-3">
+        <div>
+          <label className="label" htmlFor="points">แต้ม (+/-)</label>
+          <input id="points" name="points" type="number" required className="input" />
+        </div>
+        <div className="col-span-2">
+          <label className="label" htmlFor="reason">เหตุผล (บังคับ)</label>
+          <input id="reason" name="reason" required minLength={5} className="input" />
+        </div>
+      </div>
+      <Msg state={state} />
+      <button className="btn-ghost w-full" disabled={pending}>ปรับแต้ม (บันทึกใน Ledger + Audit)</button>
+    </form>
+  );
+}

@@ -1,0 +1,180 @@
+// Reset the LOCAL development database and fill it with synthetic demo data.
+// Never point this at a real database. Run with the dev server stopped:  npm run db:reset
+import { rmSync, mkdirSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import { eq } from "drizzle-orm";
+import bcrypt from "bcryptjs";
+import * as s from "../src/db/schema";
+import { DEMO_TIERS, pickTier, pointsForBill } from "../src/lib/membership";
+import { customerCode } from "../src/lib/format";
+
+const DATA_DIR = process.env.PGLITE_DIR ?? "./.data/pglite";
+if (process.env.DATABASE_URL) {
+  console.error("DATABASE_URL is set — refusing to run the demo seed. This script is local-only.");
+  process.exit(1);
+}
+
+// Deterministic RNG so every reset gives the same demo data.
+let seed = 20261206;
+const rand = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
+const pick = <T,>(arr: readonly T[]) => arr[Math.floor(rand() * arr.length)];
+const between = (a: number, b: number) => a + Math.floor(rand() * (b - a + 1));
+
+const FIRST = ["สมชาย", "สมหญิง", "ณัฐพล", "ปิยะดา", "ธนพร", "กิตติ", "วรรณา", "อรุณี", "ชยพล", "ศิริพร", "พิมพ์ชนก", "ภูริ", "ณิชา", "ธีรภัทร", "กมลวรรณ", "อนันต์", "จิราพร", "ปกรณ์", "สุภาวดี", "วีรยุทธ", "ชนิดา", "ศุภชัย", "รัตนา", "เอกชัย", "พัชรี", "ธนวัฒน์", "นภัสสร", "ภาณุ", "มณีรัตน์", "ปวีณา"];
+const LAST = ["ใจดี", "สุขสันต์", "ทองคำ", "ศรีสวัสดิ์", "วงศ์ไทย", "แสงทอง", "บุญมา", "รุ่งเรือง", "พิทักษ์", "ชัยมงคล", "สายสุวรรณ", "อินทร์แก้ว", "ประเสริฐ", "มั่นคง", "เจริญผล"];
+const NICK = ["บิ๊ก", "ฝน", "มิ้นท์", "เบียร์", "แนน", "ต้น", "ปุ๊", "โอ๊ต", "แพรว", "เจ", "นุ่น", "บอส", "ฟ้า", "กอล์ฟ", "ใบเตย", null, null];
+const MENU = ["Truffle Pasta", "Tom Yum Goong", "Signature Steak", "Green Curry", "Matcha Latte", "Garden Salad", "Crab Fried Rice", "Mango Sticky Rice", null];
+const DIET = ["แพ้กุ้ง", "แพ้ถั่ว", "ไม่ทานเนื้อวัว", "มังสวิรัติ", "แพ้นม", null, null, null, null, null, null, null];
+const SOURCE = ["walk-in", "QR", "LINE", "website", "referral"];
+const COMPANY = ["บริษัท ตัวอย่าง จำกัด", "Demo Corp Co., Ltd.", "บริษัท ทดสอบ เทรดดิ้ง จำกัด", "Sample Holdings"];
+
+async function main() {
+  rmSync(DATA_DIR, { recursive: true, force: true });
+  mkdirSync(DATA_DIR, { recursive: true });
+  const client = new PGlite(DATA_DIR);
+  const db = drizzle(client, { schema: s });
+  await migrate(db, { migrationsFolder: "./drizzle" });
+
+  const [garden, ratcha] = await db
+    .insert(s.branches)
+    .values([
+      { code: "GARDEN", name: "MANA Garden", concept: "Family & Lifestyle" },
+      { code: "RATCHAYOTHIN", name: "MANA Ratchayothin", concept: "Dining & Social" },
+    ])
+    .returning();
+
+  // Demo logins (local development only). Password for all: demo1234
+  const hash = await bcrypt.hash("demo1234", 10);
+  const users = await db
+    .insert(s.users)
+    .values([
+      { email: "owner@demo.local", name: "Demo Owner", role: "owner", passwordHash: hash },
+      { email: "bom@demo.local", name: "Demo BOM", role: "bom", passwordHash: hash },
+      { email: "sup.garden@demo.local", name: "Demo Supervisor Garden", role: "supervisor", branchId: garden.id, passwordHash: hash },
+      { email: "staff.garden@demo.local", name: "Demo Staff Garden", role: "staff", branchId: garden.id, passwordHash: hash },
+      { email: "staff.ratcha@demo.local", name: "Demo Staff Ratchayothin", role: "staff", branchId: ratcha.id, passwordHash: hash },
+    ])
+    .returning();
+  const staffBy = (branchId: number) => users.find((u) => u.role === "staff" && u.branchId === branchId)!;
+
+  const tiers = await db.insert(s.membershipTiers).values(DEMO_TIERS).returning();
+  const memberTier = tiers.find((t) => t.code === "MEMBER")!;
+
+  const now = new Date();
+  const DAY = 86_400_000;
+  const N = 320;
+  const usedPhones = new Set<string>();
+
+  for (let i = 0; i < N; i++) {
+    const branch = rand() < 0.55 ? garden : ratcha;
+    const other = branch.id === garden.id ? ratcha : garden;
+    let phone: string;
+    do phone = "09000" + String(between(0, 99999)).padStart(5, "0");
+    while (usedPhones.has(phone));
+    usedPhones.add(phone);
+
+    const isCorporate = rand() < 0.05;
+    const joinedDaysAgo = between(0, 420);
+    const joinedAt = new Date(now.getTime() - joinedDaysAgo * DAY - between(0, 10) * 3_600_000);
+    const birthday = new Date(Date.UTC(between(1965, 2003), between(0, 11), between(1, 28)));
+
+    const [c] = await db
+      .insert(s.customers)
+      .values({
+        code: "TEMP-" + i,
+        firstName: pick(FIRST),
+        lastName: pick(LAST),
+        nickname: pick(NICK),
+        phone,
+        lineId: rand() < 0.6 ? `demo_line_${i}` : null,
+        birthday: birthday.toISOString().slice(0, 10),
+        preferredBranchId: branch.id,
+        favoriteMenu: pick(MENU),
+        dietaryInfo: pick(DIET),
+        isCorporate,
+        companyName: isCorporate ? pick(COMPANY) : null,
+        source: pick(SOURCE),
+        registeredBranchId: branch.id,
+        createdById: staffBy(branch.id).id,
+        createdAt: joinedAt,
+        updatedAt: joinedAt,
+      })
+      .returning();
+    await db.update(s.customers).set({ code: customerCode(c.id) }).where(eq(s.customers.id, c.id));
+
+    await db.insert(s.customerConsents).values([
+      { customerId: c.id, type: "privacy_notice", granted: true, channel: "counter", createdAt: joinedAt },
+      { customerId: c.id, type: "marketing", granted: rand() < 0.68, channel: "counter", createdAt: joinedAt },
+    ]);
+
+    // Visit pattern: loyal / occasional / one-off / drifting away
+    const profile = rand();
+    let visitCount = profile < 0.2 ? between(8, 24) : profile < 0.55 ? between(2, 6) : profile < 0.85 ? 1 : 0;
+    if (isCorporate) visitCount = between(1, 4);
+    const lastActiveDaysAgo = profile > 0.7 ? between(30, Math.max(31, joinedDaysAgo)) : between(0, Math.min(40, joinedDaysAgo));
+    const spendBase = isCorporate ? between(15_000, 60_000) : profile < 0.2 ? between(1_200, 3_500) : between(500, 2_200);
+
+    const dates: Date[] = [];
+    for (let v = 0; v < visitCount; v++) {
+      const span = Math.max(0, joinedDaysAgo - lastActiveDaysAgo);
+      const daysAgo = v === 0 ? lastActiveDaysAgo : lastActiveDaysAgo + between(0, span);
+      dates.push(new Date(now.getTime() - daysAgo * DAY - between(0, 8) * 3_600_000));
+    }
+    dates.sort((a, b) => a.getTime() - b.getTime());
+
+    for (const [v, occurredAt] of dates.entries()) {
+      const b = rand() < 0.8 ? branch : other;
+      const net = Math.round(spendBase * (0.6 + rand() * 0.9)) * 100;
+      const [tx] = await db
+        .insert(s.transactions)
+        .values({
+          customerId: c.id,
+          branchId: b.id,
+          billNo: `DEMO-${b.code.slice(0, 1)}-${c.id}-${v + 1}`,
+          source: "manual",
+          netAmountSatang: net,
+          guests: between(1, isCorporate ? 30 : 6),
+          occurredAt,
+          createdById: staffBy(b.id).id,
+          createdAt: occurredAt,
+        })
+        .returning();
+      const pts = pointsForBill(net, memberTier);
+      if (pts > 0)
+        await db.insert(s.pointsLedger).values({
+          customerId: c.id, type: "earn", points: pts, reason: `บิล ${tx.billNo}`,
+          transactionId: tx.id, branchId: b.id, createdById: staffBy(b.id).id, createdAt: occurredAt,
+        });
+    }
+
+    await db.insert(s.memberships).values({ customerId: c.id, tierId: memberTier.id, joinedAt, tierChangedAt: joinedAt });
+  }
+
+  // Assign tiers from real 12-month spending of the generated bills.
+  const res = await client.query<{ customer_id: number; spend: string }>(
+    `select customer_id, coalesce(sum(net_amount_satang),0) as spend from transactions
+     where occurred_at >= now() - interval '365 days' group by customer_id`,
+  );
+  for (const row of res.rows) {
+    const tier = pickTier(tiers, Number(row.spend));
+    if (tier.id !== memberTier.id)
+      await db.update(s.memberships).set({ tierId: tier.id }).where(eq(s.memberships.customerId, row.customer_id));
+  }
+
+  await db.insert(s.auditLogs).values({
+    action: "system.seed", entity: "database", details: { customers: N, note: "Synthetic demo data" },
+  });
+
+  const counts = await client.query<{ c: number; t: number }>(
+    "select (select count(*) from customers)::int as c, (select count(*) from transactions)::int as t",
+  );
+  console.log(`✓ Demo database ready at ${DATA_DIR}:`, counts.rows[0]);
+  await client.close();
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
