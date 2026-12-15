@@ -1,6 +1,7 @@
 import "server-only";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { QueryBuilder } from "drizzle-orm/pg-core";
 import {
   customers,
   customerConsents,
@@ -15,8 +16,11 @@ import { normalizePhone } from "@/lib/format";
 const n = (v: unknown) => Number(v ?? 0);
 const d = (v: unknown) => (v ? new Date(v as string) : null);
 
+// Subqueries are built with a connection-free QueryBuilder so importing this module never opens the DB.
+const qb = new QueryBuilder();
+
 /** Per-customer spending stats from transactions. */
-export const customerStats = db
+export const customerStats = qb
   .select({
     customerId: transactions.customerId,
     visits: sql<number>`count(*)`.as("visits"),
@@ -29,7 +33,7 @@ export const customerStats = db
   .groupBy(transactions.customerId)
   .as("stats");
 
-const pointBalances = db
+const pointBalances = qb
   .select({
     customerId: pointsLedger.customerId,
     balance: sql<number>`coalesce(sum(${pointsLedger.points}), 0)`.as("balance"),

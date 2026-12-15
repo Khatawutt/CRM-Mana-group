@@ -9,6 +9,7 @@ import bcrypt from "bcryptjs";
 import * as s from "../src/db/schema";
 import { MANA_REWARDS, MANA_TIERS, pickTier, pointsForBill } from "../src/lib/membership";
 import { customerCode } from "../src/lib/format";
+import { acquireLock, lockOwner } from "../src/db/local-lock";
 
 const DATA_DIR = process.env.PGLITE_DIR ?? "./.data/pglite";
 if (process.env.DATABASE_URL) {
@@ -31,6 +32,15 @@ const SOURCE = ["walk-in", "QR", "LINE", "website", "referral"];
 const COMPANY = ["บริษัท ตัวอย่าง จำกัด", "Demo Corp Co., Ltd.", "บริษัท ทดสอบ เทรดดิ้ง จำกัด", "Sample Holdings"];
 
 async function main() {
+  const owner = lockOwner(DATA_DIR);
+  if (owner) {
+    console.error(
+      `\n✗ ยังมีโปรแกรมเปิดฐานข้อมูลอยู่ (PID ${owner}) — น่าจะเป็น npm run dev\n` +
+        `  ปิดหน้าต่างนั้นก่อน (Ctrl+C) หรือรัน: taskkill /PID ${owner} /F แล้วรัน npm run db:reset อีกครั้ง\n`,
+    );
+    process.exit(1);
+  }
+  acquireLock(DATA_DIR);
   rmSync(DATA_DIR, { recursive: true, force: true });
   mkdirSync(DATA_DIR, { recursive: true });
   const client = new PGlite(DATA_DIR);
