@@ -4,10 +4,10 @@ import { rmSync, mkdirSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import * as s from "../src/db/schema";
-import { DEMO_TIERS, pickTier, pointsForBill } from "../src/lib/membership";
+import { MANA_REWARDS, MANA_TIERS, pickTier, pointsForBill } from "../src/lib/membership";
 import { customerCode } from "../src/lib/format";
 
 const DATA_DIR = process.env.PGLITE_DIR ?? "./.data/pglite";
@@ -59,8 +59,9 @@ async function main() {
     .returning();
   const staffBy = (branchId: number) => users.find((u) => u.role === "staff" && u.branchId === branchId)!;
 
-  const tiers = await db.insert(s.membershipTiers).values(DEMO_TIERS).returning();
-  const memberTier = tiers.find((t) => t.code === "MEMBER")!;
+  const tiers = await db.insert(s.membershipTiers).values(MANA_TIERS).returning();
+  const memberTier = tiers.find((t) => t.code === "LAVENDER")!;
+  const rewardRows = await db.insert(s.rewards).values(MANA_REWARDS).returning();
 
   const now = new Date();
   const DAY = 86_400_000;
@@ -155,12 +156,28 @@ async function main() {
   // Assign tiers from real 12-month spending of the generated bills.
   const res = await client.query<{ customer_id: number; spend: string }>(
     `select customer_id, coalesce(sum(net_amount_satang),0) as spend from transactions
-     where occurred_at >= now() - interval '365 days' group by customer_id`,
+     where occurred_at >= now() - interval '730 days' group by customer_id`,
   );
   for (const row of res.rows) {
     const tier = pickTier(tiers, Number(row.spend));
     if (tier.id !== memberTier.id)
       await db.update(s.memberships).set({ tierId: tier.id }).where(eq(s.memberships.customerId, row.customer_id));
+  }
+
+  // Some members already redeemed a reward at the counter (synthetic).
+  const balances = await client.query<{ customer_id: number; balance: number }>(
+    "select customer_id, sum(points)::int as balance from points_ledger group by customer_id having sum(points) >= 100",
+  );
+  for (const b of balances.rows) {
+    if (rand() > 0.35) continue;
+    const affordable = rewardRows.filter((r) => r.pointsCost <= b.balance);
+    const r = pick(affordable);
+    const [lastTx] = await db.select().from(s.transactions).where(eq(s.transactions.customerId, b.customer_id)).orderBy(desc(s.transactions.occurredAt)).limit(1);
+    await db.insert(s.pointsLedger).values({
+      customerId: b.customer_id, type: "redeem", points: -r.pointsCost, reason: `แลก ${r.name}`,
+      branchId: lastTx?.branchId, createdById: lastTx ? staffBy(lastTx.branchId).id : null,
+      createdAt: lastTx ? new Date(lastTx.occurredAt.getTime() + 60_000) : now,
+    });
   }
 
   await db.insert(s.auditLogs).values({

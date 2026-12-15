@@ -17,7 +17,7 @@ import {
 import { requirePermission, ForbiddenError, type CurrentUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { customerCode, isValidThaiMobile, normalizePhone, toSatang } from "@/lib/format";
-import { pickTier, pointsForBill } from "@/lib/membership";
+import { pickTier, pointsForBill, TIER_WINDOW_DAYS } from "@/lib/membership";
 import { findByPhone } from "@/lib/customers";
 
 export type FormState = {
@@ -205,7 +205,7 @@ export async function recordVisitAction(_prev: FormState, fd: FormData): Promise
         });
 
       // Upgrade only (downgrades are a periodic review, not triggered by a visit).
-      const since = new Date(Date.now() - 365 * 86_400_000);
+      const since = new Date(Date.now() - TIER_WINDOW_DAYS * 86_400_000);
       const [{ spend }] = await tx
         .select({ spend: sql<number>`coalesce(sum(${transactions.netAmountSatang}), 0)` })
         .from(transactions)

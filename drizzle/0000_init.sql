@@ -57,8 +57,8 @@ CREATE TABLE "membership_tiers" (
 	"name" text NOT NULL,
 	"subtitle" text,
 	"rank" integer NOT NULL,
-	"min_spend_12m_satang" integer DEFAULT 0 NOT NULL,
-	"points_per_100_baht_x100" integer DEFAULT 0 NOT NULL,
+	"min_spend_satang" integer DEFAULT 0 NOT NULL,
+	"satang_per_point" integer DEFAULT 0 NOT NULL,
 	"benefits" text,
 	"approved" boolean DEFAULT false NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -84,6 +84,19 @@ CREATE TABLE "points_ledger" (
 	"branch_id" integer,
 	"created_by_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "rewards" (
+	"id" serial PRIMARY KEY NOT NULL,
+	"code" text NOT NULL,
+	"name" text NOT NULL,
+	"points_cost" integer NOT NULL,
+	"member_price_satang" integer DEFAULT 0 NOT NULL,
+	"normal_price_satang" integer,
+	"rank" integer DEFAULT 0 NOT NULL,
+	"valid_until" date,
+	"active" boolean DEFAULT true NOT NULL,
+	CONSTRAINT "rewards_code_unique" UNIQUE("code")
 );
 --> statement-breakpoint
 CREATE TABLE "transactions" (

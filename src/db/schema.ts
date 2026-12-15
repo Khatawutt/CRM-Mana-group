@@ -79,17 +79,17 @@ export const customerConsents = pgTable("customer_consents", {
 });
 
 // ── Membership ──────────────────────────────────────────────────
-// Tier values are configurable. Defaults are placeholders, NOT approved business rules.
+// Tier values are configurable by BOM. Defaults follow the current MANA Membership poster.
 export const membershipTiers = pgTable("membership_tiers", {
   id: serial("id").primaryKey(),
-  code: text("code").notNull().unique(), // MEMBER / SILVER / GOLD / SIGNATURE
+  code: text("code").notNull().unique(), // LAVENDER / OLIVE / SAGE
   name: text("name").notNull(),
   subtitle: text("subtitle"),
   rank: integer("rank").notNull(),
-  // Spending in the last 12 months needed to reach this tier (satang).
-  minSpend12mSatang: integer("min_spend_12m_satang").notNull().default(0),
-  // Points earned per 100 THB spent (x100 to allow decimals: 150 = 1.5 pts).
-  pointsPer100BahtX100: integer("points_per_100_baht_x100").notNull().default(0),
+  // Net spending within the tier window (2 years) needed to reach this tier (satang).
+  minSpendSatang: integer("min_spend_satang").notNull().default(0),
+  // Spend needed for 1 point (satang). 2500 = 25 THB per point. 0 = no points.
+  satangPerPoint: integer("satang_per_point").notNull().default(0),
   benefits: text("benefits"),
   approved: boolean("approved").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -101,6 +101,19 @@ export const memberships = pgTable("memberships", {
   tierId: integer("tier_id").notNull().references(() => membershipTiers.id),
   joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
   tierChangedAt: timestamp("tier_changed_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Point redemption menu (แลกซื้อเมนูราคาพิเศษด้วยแต้ม).
+export const rewards = pgTable("rewards", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  pointsCost: integer("points_cost").notNull(),
+  memberPriceSatang: integer("member_price_satang").notNull().default(0),
+  normalPriceSatang: integer("normal_price_satang"),
+  rank: integer("rank").notNull().default(0),
+  validUntil: date("valid_until"),
+  active: boolean("active").notNull().default(true),
 });
 
 export const POINT_ENTRY_TYPES = ["earn", "redeem", "adjust", "expire", "reverse"] as const;

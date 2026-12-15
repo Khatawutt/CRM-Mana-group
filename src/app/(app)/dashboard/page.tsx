@@ -64,7 +64,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <Kpi label="New Customers" value={formatNumber(d.newCustomers)} hint="สมัครใหม่ในช่วงเวลา" />
         <Kpi label="Repeat Customer Rate" value={formatPercent(d.repeatRate)} hint={`จาก ${d.activeCustomers} รายที่มาใช้บริการ`} />
         <Kpi label="Avg Spending / Visit" value={formatBaht(d.avgSpendSatang)} hint={`${formatNumber(d.memberBills)} บิลสมาชิก`} />
-        <Kpi label="VIP Customers" value={formatNumber(d.vipCustomers)} hint="ระดับ GOLD ขึ้นไป" />
+        <Kpi label="VIP Customers" value={formatNumber(d.vipCustomers)} hint="ระดับ SAGE (ยอด 50,000+ ภายใน 2 ปี)" />
         <Kpi label="Member Revenue" value={formatBaht(d.memberRevenueSatang)} hint="ยอดจากบิลที่ผูกสมาชิก" />
       </div>
 

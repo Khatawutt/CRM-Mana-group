@@ -5,7 +5,7 @@ export const SEGMENT_RULES = {
   atRiskDays: 45, // no visit for 45+ days
   lostDays: 90, // no visit for 90+ days
   regularVisits90d: 3, // 3+ visits in the last 90 days
-  vipTierRank: 3, // GOLD and above
+  vipTierRank: 3, // SAGE (top tier)
 };
 
 export const SEGMENTS = [

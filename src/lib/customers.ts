@@ -22,7 +22,7 @@ export const customerStats = db
     visits: sql<number>`count(*)`.as("visits"),
     visits90d: sql<number>`count(*) filter (where ${transactions.occurredAt} >= now() - interval '90 days')`.as("visits_90d"),
     totalSatang: sql<number>`coalesce(sum(${transactions.netAmountSatang}), 0)`.as("total_satang"),
-    spend12mSatang: sql<number>`coalesce(sum(${transactions.netAmountSatang}) filter (where ${transactions.occurredAt} >= now() - interval '365 days'), 0)`.as("spend_12m_satang"),
+    tierSpendSatang: sql<number>`coalesce(sum(${transactions.netAmountSatang}) filter (where ${transactions.occurredAt} >= now() - interval '730 days'), 0)` /* = TIER_WINDOW_DAYS */.as("tier_spend_satang"),
     lastVisitAt: sql<string>`max(${transactions.occurredAt})`.as("last_visit_at"),
   })
   .from(transactions)
@@ -126,7 +126,7 @@ export async function getCustomer(id: number) {
     visits,
     visits90d: n(stats?.visits90d),
     totalSatang: n(stats?.totalSatang),
-    spend12mSatang: n(stats?.spend12mSatang),
+    tierSpendSatang: n(stats?.tierSpendSatang),
     lastVisitAt: d(stats?.lastVisitAt),
     avgSatang: visits ? Math.round(n(stats?.totalSatang) / visits) : 0,
     points: n(pts?.balance),

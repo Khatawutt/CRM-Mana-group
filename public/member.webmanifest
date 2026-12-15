@@ -1,0 +1,10 @@
+{
+  "name": "MANA Member",
+  "short_name": "MANA",
+  "start_url": "/member",
+  "scope": "/member",
+  "display": "standalone",
+  "background_color": "#102D25",
+  "theme_color": "#102D25",
+  "icons": [{ "src": "/favicon.ico", "sizes": "48x48", "type": "image/x-icon" }]
+}

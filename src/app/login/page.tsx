@@ -25,6 +25,7 @@ export default async function LoginPage() {
             <li>staff.garden@demo.local — Staff Garden</li>
             <li>staff.ratcha@demo.local — Staff Ratchayothin</li>
           </ul>
+          <a href="/member/login" className="mt-3 inline-block text-champagne underline">ดูหน้าแอปสำหรับลูกค้า (Member App) →</a>
         </div>
       </div>
     </main>

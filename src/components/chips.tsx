@@ -1,10 +1,9 @@
 import { segmentLabel, type SegmentKey } from "@/lib/segments";
 
 const TIER_STYLE: Record<string, string> = {
-  MEMBER: "bg-emerald-50 text-emerald",
-  SILVER: "bg-zinc-100 text-zinc-700",
-  GOLD: "bg-champagne-100 text-champagne-700",
-  SIGNATURE: "bg-emerald text-champagne",
+  LAVENDER: "bg-white text-emerald ring-1 ring-line",
+  OLIVE: "bg-champagne-100 text-champagne-700",
+  SAGE: "bg-emerald text-champagne",
 };
 
 export function TierChip({ code, name }: { code: string | null; name: string | null }) {

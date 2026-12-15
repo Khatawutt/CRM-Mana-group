@@ -1,5 +1,5 @@
 {
-  "id": "75f6c139-a41b-42ec-ad52-dd66cbb3779f",
+  "id": "b9b574a8-427d-4e87-b724-3574def4abf1",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -487,15 +487,15 @@
           "primaryKey": false,
           "notNull": true
         },
-        "min_spend_12m_satang": {
-          "name": "min_spend_12m_satang",
+        "min_spend_satang": {
+          "name": "min_spend_satang",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "default": 0
         },
-        "points_per_100_baht_x100": {
-          "name": "points_per_100_baht_x100",
+        "satang_per_point": {
+          "name": "satang_per_point",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -735,6 +735,84 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.rewards": {
+      "name": "rewards",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "points_cost": {
+          "name": "points_cost",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_price_satang": {
+          "name": "member_price_satang",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "normal_price_satang": {
+          "name": "normal_price_satang",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rank": {
+          "name": "rank",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "valid_until": {
+          "name": "valid_until",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "active": {
+          "name": "active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "rewards_code_unique": {
+          "name": "rewards_code_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "code"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

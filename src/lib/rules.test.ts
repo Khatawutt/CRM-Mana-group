@@ -1,26 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { DEMO_TIERS, pickTier, pointsForBill } from "./membership";
+import { MANA_TIERS, pickTier, pointsForBill } from "./membership";
 import { segmentOf } from "./segments";
 import { can } from "./permissions";
 import { isValidThaiMobile, maskPhone, normalizePhone } from "./format";
 
-const tiers = DEMO_TIERS.map((t, i) => ({ ...t, id: i + 1 }));
+const tiers = MANA_TIERS.map((t, i) => ({ ...t, id: i + 1 }));
 const now = new Date("2026-12-14T12:00:00Z");
 const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000);
 
 describe("membership", () => {
-  it("picks the highest tier whose threshold is met", () => {
-    expect(pickTier(tiers, 0).code).toBe("MEMBER");
-    expect(pickTier(tiers, 999_999).code).toBe("MEMBER");
-    expect(pickTier(tiers, 1_000_000).code).toBe("SILVER");
-    expect(pickTier(tiers, 9_000_000).code).toBe("SIGNATURE");
+  it("picks the tier from 2-year spending (poster thresholds)", () => {
+    expect(pickTier(tiers, 0).code).toBe("LAVENDER");
+    expect(pickTier(tiers, 1_999_999).code).toBe("LAVENDER"); // 19,999.99 THB
+    expect(pickTier(tiers, 2_000_000).code).toBe("OLIVE"); // 20,000 THB
+    expect(pickTier(tiers, 4_999_999).code).toBe("OLIVE");
+    expect(pickTier(tiers, 5_000_000).code).toBe("SAGE"); // 50,000 THB
   });
 
-  it("earns points per whole 100 THB, rounded down", () => {
-    expect(pointsForBill(99_99, { pointsPer100BahtX100: 100 })).toBe(0);
-    expect(pointsForBill(1_250_00, { pointsPer100BahtX100: 100 })).toBe(12);
-    expect(pointsForBill(1_250_00, { pointsPer100BahtX100: 150 })).toBe(18);
-    expect(pointsForBill(1_000_00, { pointsPer100BahtX100: 0 })).toBe(0);
+  it("earns 1 point per 25 THB, rounded down", () => {
+    const rate = { satangPerPoint: 2_500 };
+    expect(pointsForBill(2_499, rate)).toBe(0);
+    expect(pointsForBill(2_500, rate)).toBe(1);
+    expect(pointsForBill(125_000, rate)).toBe(50); // 1,250 THB
+    expect(pointsForBill(19_900, rate)).toBe(7); // 199 THB
+    expect(pointsForBill(100_000, { satangPerPoint: 0 })).toBe(0);
   });
 });
 

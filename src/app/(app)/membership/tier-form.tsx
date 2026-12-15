@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { updateTierAction } from "./actions";
 
 export function TierForm({ tier }: {
-  tier: { id: number; minSpend12mSatang: number; pointsPer100BahtX100: number; benefits: string | null };
+  tier: { id: number; minSpendSatang: number; satangPerPoint: number; benefits: string | null };
 }) {
   const [msg, action, pending] = useActionState(updateTierAction, null);
   return (
@@ -12,12 +12,12 @@ export function TierForm({ tier }: {
       <input type="hidden" name="id" value={tier.id} />
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="label">ยอด 12 เดือน (บาท)</label>
-          <input name="minSpendBaht" type="number" min="0" step="1" defaultValue={tier.minSpend12mSatang / 100} className="input" />
+          <label className="label">ยอดภายใน 2 ปี (บาท)</label>
+          <input name="minSpendBaht" type="number" min="0" step="1" defaultValue={tier.minSpendSatang / 100} className="input" />
         </div>
         <div>
-          <label className="label">แต้ม / 100 บาท</label>
-          <input name="pointsPer100" type="number" min="0" step="0.01" defaultValue={tier.pointsPer100BahtX100 / 100} className="input" />
+          <label className="label">บาท ต่อ 1 แต้ม</label>
+          <input name="bahtPerPoint" type="number" min="0" step="1" defaultValue={tier.satangPerPoint / 100} className="input" />
         </div>
       </div>
       <div>

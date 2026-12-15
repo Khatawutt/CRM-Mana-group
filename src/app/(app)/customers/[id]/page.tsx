@@ -74,7 +74,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               <Info k="เมนูโปรด" v={c.favoriteMenu} />
               <Info k="มาล่าสุด" v={formatDate(stats.lastVisitAt)} />
               <Info k="สมัครเมื่อ" v={`${formatDate(c.createdAt)} · ${bName(c.registeredBranchId)}`} />
-              {full && <Info k="ยอด 12 เดือนล่าสุด" v={formatBaht(stats.spend12mSatang)} />}
+              {full && <Info k="ยอดภายใน 2 ปี (ใช้คิดระดับ)" v={formatBaht(stats.tierSpendSatang)} />}
               <Info k="ช่องทาง" v={c.source} />
             </dl>
           </section>
