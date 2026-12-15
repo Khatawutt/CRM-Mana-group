@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { memberships, membershipTiers, rewards } from "@/db/schema";
@@ -25,10 +26,13 @@ export default async function MembershipPage() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <p className="text-xs tracking-[0.2em] text-champagne-700 uppercase">CRM-02 Membership</p>
-        <h1 className="font-display text-3xl">MANA Membership</h1>
-        <p className="text-sm text-muted">ตามโปสเตอร์ MANA Membership ปัจจุบัน · ทุกการใช้จ่าย 25 บาท สะสมได้ 1 คะแนน · ระดับคิดจากยอดใช้จ่ายภายใน 2 ปี</p>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs tracking-[0.2em] text-champagne-700 uppercase">CRM-02 Membership</p>
+          <h1 className="font-display text-3xl">MANA Membership</h1>
+          <p className="text-sm text-muted">ตามโปสเตอร์ MANA Membership ปัจจุบัน · ทุกการใช้จ่าย 25 บาท สะสมได้ 1 คะแนน · ระดับคิดจากยอดใช้จ่ายภายใน 2 ปี</p>
+        </div>
+        {can(user.role, "tier.review") && <Link href="/membership/review" className="btn-primary">ทบทวนระดับสมาชิก</Link>}
       </header>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -79,7 +83,7 @@ export default async function MembershipPage() {
           <li>แต้มเปลี่ยนได้ผ่านรายการใน Ledger เท่านั้น (ได้รับ / แลก / ปรับ / หมดอายุ / คืน) ยอดคงเหลือ = ผลรวมของรายการ</li>
           <li>ทุก 25 บาทของยอดสุทธิ ได้ 1 แต้ม (ปัดเศษลง) เช่น บิล 1,250 บาท = 50 แต้ม</li>
           <li>การปรับแต้มต้องระบุเหตุผล ทำได้เฉพาะ BOM และบันทึก Audit Log ทุกครั้ง</li>
-          <li>ระดับสมาชิกอัปเกรดอัตโนมัติเมื่อยอดภายใน 2 ปีถึงเกณฑ์ การลดระดับจะทำเป็นรอบทบทวน (Phase 2)</li>
+          <li>ระดับสมาชิกอัปเกรดอัตโนมัติเมื่อยอดภายใน 2 ปีถึงเกณฑ์ การลดระดับทำผ่านหน้า &ldquo;ทบทวนระดับสมาชิก&rdquo; และต้องให้ BOM อนุมัติ</li>
           <li>บิลเดียวกันในสาขาเดียวกันบันทึกซ้ำไม่ได้ (กันยอดและแต้มซ้ำ)</li>
         </ul>
       </section>

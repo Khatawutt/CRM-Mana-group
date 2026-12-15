@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getMemberId } from "@/lib/member-session";
+import { getMember } from "@/lib/member-session";
 import { MemberLoginForm } from "./login-form";
 
 export default async function MemberLoginPage() {
-  if (await getMemberId()) redirect("/member");
+  if (await getMember()) redirect("/member");
   return (
     <main className="flex min-h-[calc(100vh-24px)] flex-col bg-emerald px-6 pt-16 pb-10 text-ivory">
       <div className="text-center">

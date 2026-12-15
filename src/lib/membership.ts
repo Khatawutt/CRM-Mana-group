@@ -41,3 +41,43 @@ export const MANA_REWARDS = [
   { code: "R400", name: "Toast Tomatoes", pointsCost: 400, memberPriceSatang: 6_000, normalPriceSatang: 18_900 },
   { code: "R500", name: "Spaghetti with Dried Chili, Bacon & German Sausage", pointsCost: 500, memberPriceSatang: 7_000, normalPriceSatang: 17_900 },
 ].map((r, i) => ({ ...r, rank: i + 1, validUntil: "2026-12-31" }));
+
+// ── Tier review (periodic re-evaluation) ─────────────────────────
+// Upgrades happen at once when a bill is recorded. Downgrades never happen on their
+// own: spend older than TIER_WINDOW_DAYS rolls out of the window, and a BOM reviews
+// and approves the resulting changes. The review also looks ahead so the team can
+// reach members whose tier is about to drop.
+
+export const REVIEW_HORIZON_DAYS = 30;
+
+export type TierReview<T extends TierRule> = {
+  current: T;
+  /** Tier the member qualifies for today. */
+  target: T;
+  move: "up" | "down" | "same";
+  /** Tier the member would qualify for at the horizon if they spend nothing more (only when lower than today's target). */
+  dropsTo: T | null;
+  /** Spend needed before the horizon to keep today's target tier (0 when not at risk). */
+  keepGapSatang: number;
+};
+
+export function reviewTier<T extends TierRule>(
+  tiers: T[],
+  currentTierId: number,
+  spendNowSatang: number,
+  spendAtHorizonSatang: number,
+): TierReview<T> {
+  const sorted = [...tiers].sort((a, b) => a.rank - b.rank);
+  const current = sorted.find((t) => t.id === currentTierId) ?? sorted[0];
+  const target = pickTier(sorted, spendNowSatang);
+  const later = pickTier(sorted, spendAtHorizonSatang);
+  const move = target.rank > current.rank ? "up" : target.rank < current.rank ? "down" : "same";
+  const atRisk = later.rank < target.rank;
+  return {
+    current,
+    target,
+    move,
+    dropsTo: atRisk ? later : null,
+    keepGapSatang: atRisk ? target.minSpendSatang - spendAtHorizonSatang : 0,
+  };
+}

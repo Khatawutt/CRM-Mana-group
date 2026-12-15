@@ -58,6 +58,16 @@ export default async function MemberHome({ searchParams }: PageProps<"/member">)
         <p className="mt-1 text-[11px] text-muted">ใช้ได้ทั้ง MANA Garden และ MANA Ratchayothin</p>
       </section>
 
+      {d.keepTier && (
+        <section className="mt-4 rounded-2xl border border-champagne bg-champagne-100 p-5 text-sm">
+          <p className="font-medium">รักษาระดับ {d.keepTier.tier.name} ของคุณ</p>
+          <p className="mt-1 text-xs text-charcoal/80">
+            ใช้จ่ายอีก {formatBaht(d.keepTier.gapSatang)} ภายใน {formatDate(d.keepTier.by)} เพื่อคงระดับ {d.keepTier.tier.name}{" "}
+            ไม่เช่นนั้นยอดบางส่วนจะเกิน 2 ปีและระดับอาจปรับเป็น {d.keepTier.dropsTo.name}
+          </p>
+        </section>
+      )}
+
       {/* Tier progress */}
       <section className="mt-4 rounded-2xl border border-line bg-white p-5">
         {d.next ? (

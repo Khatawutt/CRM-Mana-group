@@ -12,6 +12,7 @@ export const PERMISSIONS = {
   "visit.record": ["bom", "supervisor", "staff"],
   "points.adjust": ["bom"], // supervisor: needs approval (Phase 2)
   "settings.manage": ["bom"],
+  "tier.review": ["owner", "bom"], // view the review; applying needs settings.manage
   "audit.view": ["owner", "bom"],
 } as const satisfies Record<string, readonly Role[]>;
 

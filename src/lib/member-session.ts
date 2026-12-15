@@ -48,10 +48,16 @@ export async function getMemberId(): Promise<number | null> {
   return Number(id);
 }
 
-export async function requireMember() {
+/** Signed-in member, or null when there is no valid cookie or the member no longer exists (e.g. after a DB reset). */
+export async function getMember() {
   const id = await getMemberId();
-  if (!id) redirect("/member/login");
+  if (!id) return null;
   const [c] = await db.select().from(customers).where(eq(customers.id, id));
+  return c ?? null;
+}
+
+export async function requireMember() {
+  const c = await getMember();
   if (!c) redirect("/member/login");
   return c;
 }

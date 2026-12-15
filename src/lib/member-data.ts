@@ -4,6 +4,7 @@ import { asc } from "drizzle-orm";
 import { db } from "@/db";
 import { membershipTiers } from "@/db/schema";
 import { getCustomer } from "@/lib/customers";
+import { getTierReview } from "@/lib/tier-review";
 
 export async function getMemberOverview(customerId: number) {
   const data = await getCustomer(customerId);
@@ -15,8 +16,15 @@ export async function getMemberOverview(customerId: number) {
   const progress = next
     ? Math.min(1, Math.max(0, (spend - current.minSpendSatang) / Math.max(1, next.minSpendSatang - current.minSpendSatang)))
     : 1;
+  // Tier the member keeps today but would lose when older spend leaves the 2-year window.
+  const review = await getTierReview({ customerIds: [customerId] });
+  const r = review.members[0];
+  const keepTier = r && r.move === "same" && r.dropsTo
+    ? { tier: r.target, dropsTo: r.dropsTo, gapSatang: r.keepGapSatang, by: review.horizon }
+    : null;
   return {
     ...data,
+    keepTier,
     tiers,
     current,
     next,

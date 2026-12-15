@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MANA_TIERS, pickTier, pointsForBill } from "./membership";
+import { MANA_TIERS, pickTier, pointsForBill, reviewTier } from "./membership";
 import { segmentOf } from "./segments";
 import { can } from "./permissions";
 import { isValidThaiMobile, maskPhone, normalizePhone } from "./format";
@@ -65,5 +65,29 @@ describe("phone", () => {
     expect(isValidThaiMobile("0812345678")).toBe(true);
     expect(isValidThaiMobile("12345")).toBe(false);
     expect(maskPhone("0812345678")).toBe("081-xxx-5678");
+  });
+});
+
+describe("tier review", () => {
+  const [lav, olive, sage] = tiers;
+  it("flags downgrades when 2-year spend has rolled off", () => {
+    const r = reviewTier(tiers, sage.id, 3_000_000, 3_000_000);
+    expect(r.move).toBe("down");
+    expect(r.target.code).toBe("OLIVE");
+    expect(r.dropsTo).toBeNull();
+  });
+  it("flags missed upgrades and keeps steady members", () => {
+    expect(reviewTier(tiers, lav.id, 5_000_000, 5_000_000).move).toBe("up");
+    expect(reviewTier(tiers, olive.id, 2_500_000, 2_500_000).move).toBe("same");
+  });
+  it("warns before the tier drops and says how much keeps it", () => {
+    // OLIVE today (25,000) but only 12,000 stays in the window 30 days from now.
+    const r = reviewTier(tiers, olive.id, 2_500_000, 1_200_000);
+    expect(r.move).toBe("same");
+    expect(r.dropsTo?.code).toBe("LAVENDER");
+    expect(r.keepGapSatang).toBe(800_000); // 8,000 THB
+  });
+  it("never warns about the entry tier", () => {
+    expect(reviewTier(tiers, lav.id, 100_000, 0).dropsTo).toBeNull();
   });
 });
