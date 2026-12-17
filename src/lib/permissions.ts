@@ -19,6 +19,10 @@ export const PERMISSIONS = {
   "users.manage": ["owner", "bom"],
   "campaigns.manage": ["owner", "bom"],
   "coupons.redeem": ["bom", "supervisor", "staff"],
+  "reservations.manage": ["owner", "bom", "supervisor", "staff"],
+  "catering.manage": ["owner", "bom", "supervisor"],
+  "feedback.manage": ["owner", "bom", "supervisor"],
+  "automation.manage": ["owner", "bom"],
   "export.data": ["owner", "bom", "supervisor"],
   "audit.view": ["owner", "bom"],
 } as const satisfies Record<string, readonly Role[]>;

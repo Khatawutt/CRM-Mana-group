@@ -8,6 +8,7 @@ import { desc, eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import * as s from "../src/db/schema";
 import { MANA_REWARDS, MANA_TIERS, pickTier, pointsForBill } from "../src/lib/membership";
+import { DEFAULT_AUTOMATION_RULES } from "../src/lib/spec-modules";
 import { customerCode } from "../src/lib/format";
 import { acquireLock, lockOwner } from "../src/db/local-lock";
 
@@ -241,6 +242,110 @@ async function main() {
       reason: "ตกหล่นบันทึกบิลโต๊ะ 12 ช่วงระบบ POS หน้าร้านขัดข้อง (DEMO)",
       requestedById: sup.id,
     });
+
+    // Seed CRM-05 Reservations, CRM-06 Catering & Corporate, CRM-08 Feedback, CRM-09 Automation Rules
+    await db.insert(s.reservations).values([
+      {
+        customerId: sampleCusts[0].id,
+        branchId: garden.id,
+        guestName: "คุณสมชาย ใจดี",
+        phone: "0900011111",
+        partySize: 4,
+        reservedFor: new Date(now.getTime() + 4 * 3_600_000),
+        status: "confirmed",
+        source: "line",
+        note: "ขอโต๊ะโซนสวน",
+        createdById: sup.id,
+      },
+      {
+        customerId: sampleCusts[1]?.id ?? null,
+        branchId: ratcha.id,
+        guestName: "คุณปิยะดา สุขสันต์",
+        phone: "0900022222",
+        partySize: 6,
+        reservedFor: new Date(now.getTime() + 26 * 3_600_000),
+        status: "pending",
+        source: "web",
+        note: "เลี้ยงวันเกิด เตรียมเค้ก",
+        createdById: bom.id,
+      },
+    ]);
+
+    const [corp1, corp2] = await db
+      .insert(s.corporateAccounts)
+      .values([
+        { companyName: "บริษัท ตัวอย่าง เทค จำกัด", contactName: "คุณแพรว HR", phone: "0819991111", email: "hr@example-tech.local" },
+        { companyName: "Demo Finance Holdings", contactName: "คุณกอล์ฟ Admin", phone: "0819992222", email: "admin@demofin.local" },
+      ])
+      .returning();
+
+    await db.insert(s.eventLeads).values([
+      {
+        corporateAccountId: corp1.id,
+        branchId: garden.id,
+        title: "Townhall Lunch Box 120 กล่อง",
+        contactName: "คุณแพรว HR",
+        phone: "0819991111",
+        eventType: "lunch_box",
+        eventDate: "2026-12-28",
+        guests: 120,
+        estimatedValueSatang: 3_600_000,
+        status: "quoted",
+        assignedToId: bom.id,
+      },
+      {
+        corporateAccountId: corp2.id,
+        branchId: ratcha.id,
+        title: "Executive Year-End Private Dinner",
+        contactName: "คุณกอล์ฟ Admin",
+        phone: "0819992222",
+        eventType: "private_event",
+        eventDate: "2026-12-22",
+        guests: 45,
+        estimatedValueSatang: 8_500_000,
+        status: "won",
+        assignedToId: bom.id,
+      },
+      {
+        branchId: garden.id,
+        title: "งานเลี้ยงฉลองทีม 30 ท่าน",
+        contactName: "คุณบอส",
+        phone: "0891112233",
+        eventType: "catering",
+        eventDate: "2026-12-10",
+        guests: 30,
+        estimatedValueSatang: 4_500_000,
+        status: "lost",
+        assignedToId: bom.id,
+      },
+    ]);
+
+    await db.insert(s.feedback).values([
+      {
+        customerId: sampleCusts[0].id,
+        branchId: garden.id,
+        rating: 5,
+        category: "food",
+        comment: "อาหารอร่อยมาก บรรยากาศร่มรื่น พนักงานดูแลดีครับ",
+        status: "resolved",
+        resolutionNote: "ขอบคุณลูกค้าแล้ว",
+        resolvedById: sup.id,
+        resolvedAt: now,
+      },
+      {
+        customerId: sampleCusts[2]?.id ?? null,
+        branchId: ratcha.id,
+        rating: 2,
+        category: "service",
+        comment: "ช่วงเย็นวันศุกร์รออาหารค่อนข้างนานครับ",
+        status: "open",
+      },
+    ]);
+
+    await db
+      .insert(s.automationRules)
+      .values(DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r, enabled: false })))
+      .onConflictDoNothing();
   }
 
   await db.insert(s.auditLogs).values({

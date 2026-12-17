@@ -15,6 +15,13 @@
       "when": 1797516681725,
       "tag": "0001_slim_shatterstar",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797518811092,
+      "tag": "0002_famous_maria_hill",
+      "breakpoints": true
     }
   ]
 }

@@ -90,6 +90,18 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <Kpi label="Member Revenue" value={formatBaht(d.memberRevenueSatang)} hint="ยอดจากบิลที่ผูกสมาชิก" />
       </div>
 
+      {/* CRM-10 Customer Intelligence Strip */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Kpi label="Avg Customer CLV" value={formatBaht(d.intelligence.avgClvSatang)} hint="มูลค่าสะสมเฉลี่ยต่อสมาชิกที่ใช้จ่าย" />
+        <Kpi label="Coupon Redemption Rate" value={formatPercent(d.intelligence.redemptionRate)} hint={`ใช้แล้ว ${d.campaigns.used}/${d.campaigns.issued} ใบ`} />
+        <Kpi label="Catering Win Rate" value={formatPercent(d.intelligence.cateringWinRate)} hint="อัตราปิดการขายงานจัดเลี้ยง" />
+        <Kpi
+          label="Customer Satisfaction"
+          value={d.intelligence.avgRating !== null ? `${d.intelligence.avgRating.toFixed(1)} / 5` : "—"}
+          hint={`จาก ${d.intelligence.feedbackCount} คะแนนประเมิน`}
+        />
+      </div>
+
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="card lg:col-span-2">
           <h2 className="mb-4 font-semibold">ยอดจากสมาชิกรายเดือน (6 เดือน)</h2>

@@ -6,6 +6,7 @@ import { isValidThaiMobile, maskPhone, normalizePhone } from "./format";
 import { couponBlocker, generateCouponCode } from "./campaigns";
 import { escapeCsvCell, toCsv } from "./csv";
 import { parsePosTransaction } from "./pos";
+import { averageClvSatang, cateringWinRate, redemptionRate } from "./spec-modules";
 
 const tiers = MANA_TIERS.map((t, i) => ({ ...t, id: i + 1 }));
 const now = new Date("2026-12-14T12:00:00Z");
@@ -73,10 +74,16 @@ describe("phone", () => {
 
 describe("tier review", () => {
   const [lav, olive, sage] = tiers;
-  it("flags downgrades when 2-year spend has rolled off", () => {
-    const r = reviewTier(tiers, sage.id, 3_000_000, 3_000_000);
+  it("uses soft landing (max 1 tier down per review, e.g. SAGE → OLIVE even at 0 spend)", () => {
+    const r = reviewTier(tiers, sage.id, 0, 0);
     expect(r.move).toBe("down");
     expect(r.target.code).toBe("OLIVE");
+    expect(r.dropsTo?.code).toBe("LAVENDER");
+  });
+  it("flags downgrades from OLIVE to LAVENDER when 2-year spend has rolled off", () => {
+    const r = reviewTier(tiers, olive.id, 500_000, 500_000);
+    expect(r.move).toBe("down");
+    expect(r.target.code).toBe("LAVENDER");
     expect(r.dropsTo).toBeNull();
   });
   it("flags missed upgrades and keeps steady members", () => {
@@ -168,5 +175,18 @@ describe("phase 2 & 3 rules", () => {
       expect(ok.data.memberCode).toBe("MANA-000001");
     }
     expect(parsePosTransaction({ branchCode: "GARDEN", billNo: "X", netAmountBaht: -10 }).success).toBe(false);
+  });
+
+  it("computes Spec v1.0 intelligence KPIs and P1/P2 permissions", () => {
+    expect(cateringWinRate(3, 1)).toBe(0.75);
+    expect(cateringWinRate(0, 0)).toBeNull();
+    expect(redemptionRate(2, 10)).toBe(0.2);
+    expect(redemptionRate(0, 0)).toBeNull();
+    expect(averageClvSatang(1_000_000, 4)).toBe(250_000);
+    expect(can("staff", "reservations.manage")).toBe(true);
+    expect(can("staff", "catering.manage")).toBe(false);
+    expect(can("supervisor", "feedback.manage")).toBe(true);
+    expect(can("bom", "automation.manage")).toBe(true);
+    expect(can("supervisor", "automation.manage")).toBe(false);
   });
 });

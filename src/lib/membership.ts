@@ -69,8 +69,17 @@ export function reviewTier<T extends TierRule>(
 ): TierReview<T> {
   const sorted = [...tiers].sort((a, b) => a.rank - b.rank);
   const current = sorted.find((t) => t.id === currentTierId) ?? sorted[0];
-  const target = pickTier(sorted, spendNowSatang);
-  const later = pickTier(sorted, spendAtHorizonSatang);
+  const rawTarget = pickTier(sorted, spendNowSatang);
+  // Soft landing: downgrades step down by at most 1 tier per review (e.g. SAGE → OLIVE).
+  const target =
+    rawTarget.rank < current.rank
+      ? (sorted.find((t) => t.rank === current.rank - 1) ?? rawTarget)
+      : rawTarget;
+  const rawLater = pickTier(sorted, spendAtHorizonSatang);
+  const later =
+    rawLater.rank < target.rank
+      ? (sorted.find((t) => t.rank === target.rank - 1) ?? rawLater)
+      : rawLater;
   const move = target.rank > current.rank ? "up" : target.rank < current.rank ? "down" : "same";
   const atRisk = later.rank < target.rank;
   return {

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { branches, customers, customerConsents, memberships, membershipTiers } from "@/db/schema";
+import { automationLogs, automationRules, branches, customers, customerConsents, FEEDBACK_CATEGORIES, feedback, memberships, membershipTiers } from "@/db/schema";
 import { logAudit } from "@/lib/audit";
 import { findByPhone } from "@/lib/customers";
 import { customerCode, isValidThaiMobile, normalizePhone } from "@/lib/format";
@@ -125,4 +125,58 @@ export async function memberConsentAction(fd: FormData) {
   await db.insert(customerConsents).values({ customerId: me.id, type: "marketing", granted, channel: "member-app" });
   await logAudit({ userId: null, action: granted ? "consent.grant" : "consent.withdraw", entity: "customer", entityId: me.id, details: { type: "marketing", channel: "member-app" } });
   revalidatePath("/member/profile");
+}
+
+const memberFeedbackSchema = z.object({
+  branchId: z.coerce.number().int().positive(),
+  rating: z.coerce.number().int().min(1).max(5),
+  category: z.enum(FEEDBACK_CATEGORIES),
+  comment: z.string().trim().max(500).nullable(),
+});
+
+export async function memberFeedbackAction(_prev: MemberState, fd: FormData): Promise<MemberState> {
+  const me = await requireMember();
+  const parsed = memberFeedbackSchema.safeParse({
+    branchId: fd.get("branchId"),
+    rating: fd.get("rating"),
+    category: fd.get("category") || "service",
+    comment: blank(fd.get("comment")),
+  });
+  if (!parsed.success) return { error: "กรุณาเลือกสาขาและให้คะแนน 1–5 ดาว" };
+
+  const [created] = await db
+    .insert(feedback)
+    .values({
+      customerId: me.id,
+      branchId: parsed.data.branchId,
+      rating: parsed.data.rating,
+      category: parsed.data.category,
+      comment: parsed.data.comment,
+    })
+    .returning({ id: feedback.id });
+
+  // Mock automation trigger for Low Rating (≤ 3 stars) if enabled.
+  if (parsed.data.rating <= 3) {
+    const [rule] = await db.select().from(automationRules).where(eq(automationRules.key, "low_rating"));
+    if (rule?.enabled) {
+      await db.insert(automationLogs).values({
+        ruleKey: "low_rating",
+        customerId: me.id,
+        channel: "mock-ops-alert",
+        messagePreview: `[MOCK] แจ้ง BOM: สมาชิก ${me.code} ให้คะแนน ${parsed.data.rating}/5 (${parsed.data.comment ?? "ไม่ระบุข้อความ"})`,
+      });
+    }
+  }
+
+  await logAudit({
+    userId: null,
+    action: "member.feedback",
+    entity: "feedback",
+    entityId: created.id,
+    branchId: parsed.data.branchId,
+    details: { rating: parsed.data.rating, category: parsed.data.category },
+  });
+  revalidatePath("/feedback");
+  revalidatePath("/automation");
+  return { ok: "ขอบคุณสำหรับความคิดเห็นครับ ทีม MANA ได้รับข้อมูลเรียบร้อยแล้ว" };
 }

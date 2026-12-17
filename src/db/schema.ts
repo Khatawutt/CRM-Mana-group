@@ -220,6 +220,121 @@ export const coupons = pgTable(
   ],
 );
 
+// ── Reservations (CRM-05) ───────────────────────────────────────
+export const RESERVATION_STATUSES = ["pending", "confirmed", "seated", "completed", "cancelled", "no_show"] as const;
+export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
+
+export const reservations = pgTable(
+  "reservations",
+  {
+    id: serial("id").primaryKey(),
+    customerId: integer("customer_id").references(() => customers.id),
+    branchId: integer("branch_id").notNull().references(() => branches.id),
+    guestName: text("guest_name").notNull(),
+    phone: text("phone").notNull(),
+    partySize: integer("party_size").notNull(),
+    reservedFor: timestamp("reserved_for", { withTimezone: true }).notNull(),
+    status: text("status", { enum: RESERVATION_STATUSES }).notNull().default("confirmed"),
+    source: text("source").notNull().default("phone"), // phone / walk-in / web / line / store-bot
+    note: text("note"),
+    createdById: integer("created_by_id").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("reservations_branch_date_idx").on(t.branchId, t.reservedFor)],
+);
+
+// ── Catering & Corporate Events (CRM-06) ────────────────────────
+export const corporateAccounts = pgTable("corporate_accounts", {
+  id: serial("id").primaryKey(),
+  companyName: text("company_name").notNull(),
+  contactName: text("contact_name").notNull(),
+  phone: text("phone").notNull(),
+  email: text("email"),
+  taxId: text("tax_id"),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const EVENT_TYPES = ["catering", "lunch_box", "private_event", "corporate_meeting"] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+
+export const EVENT_LEAD_STATUSES = ["new", "quoted", "negotiating", "won", "lost"] as const;
+export type EventLeadStatus = (typeof EVENT_LEAD_STATUSES)[number];
+
+export const eventLeads = pgTable(
+  "event_leads",
+  {
+    id: serial("id").primaryKey(),
+    corporateAccountId: integer("corporate_account_id").references(() => corporateAccounts.id),
+    customerId: integer("customer_id").references(() => customers.id),
+    branchId: integer("branch_id").references(() => branches.id),
+    title: text("title").notNull(),
+    contactName: text("contact_name").notNull(),
+    phone: text("phone").notNull(),
+    eventType: text("event_type", { enum: EVENT_TYPES }).notNull().default("catering"),
+    eventDate: date("event_date"),
+    guests: integer("guests"),
+    estimatedValueSatang: integer("estimated_value_satang").notNull().default(0),
+    status: text("status", { enum: EVENT_LEAD_STATUSES }).notNull().default("new"),
+    note: text("note"),
+    assignedToId: integer("assigned_to_id").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("event_leads_status_idx").on(t.status, t.createdAt)],
+);
+
+// ── Customer Feedback (CRM-08) ──────────────────────────────────
+export const FEEDBACK_CATEGORIES = ["food", "service", "ambience", "other"] as const;
+export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
+
+export const FEEDBACK_STATUSES = ["open", "in_progress", "resolved"] as const;
+export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
+
+export const feedback = pgTable(
+  "feedback",
+  {
+    id: serial("id").primaryKey(),
+    customerId: integer("customer_id").references(() => customers.id),
+    branchId: integer("branch_id").notNull().references(() => branches.id),
+    rating: integer("rating").notNull(), // 1 - 5
+    category: text("category", { enum: FEEDBACK_CATEGORIES }).notNull().default("service"),
+    comment: text("comment"),
+    status: text("status", { enum: FEEDBACK_STATUSES }).notNull().default("open"),
+    resolutionNote: text("resolution_note"),
+    resolvedById: integer("resolved_by_id").references(() => users.id),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("feedback_status_idx").on(t.status, t.createdAt)],
+);
+
+// ── Marketing Automation (CRM-09 · Mock Mode in Dev) ────────────
+export const automationRules = pgTable("automation_rules", {
+  id: serial("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  name: text("name").notNull(),
+  triggerEvent: text("trigger_event").notNull(),
+  actionText: text("action_text").notNull(),
+  enabled: boolean("enabled").notNull().default(false),
+  updatedById: integer("updated_by_id").references(() => users.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const automationLogs = pgTable(
+  "automation_logs",
+  {
+    id: serial("id").primaryKey(),
+    ruleKey: text("rule_key").notNull(),
+    customerId: integer("customer_id").references(() => customers.id),
+    channel: text("channel").notNull().default("mock-line"),
+    messagePreview: text("message_preview").notNull(),
+    mode: text("mode").notNull().default("mock"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("automation_logs_created_idx").on(t.createdAt)],
+);
+
 // ── Governance ──────────────────────────────────────────────────
 export const auditLogs = pgTable(
   "audit_logs",

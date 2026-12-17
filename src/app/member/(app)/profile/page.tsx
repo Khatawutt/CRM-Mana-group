@@ -5,6 +5,7 @@ import { currentConsents } from "@/lib/customers";
 import { displayPhone, formatDate } from "@/lib/format";
 import { memberConsentAction, memberLogoutAction } from "../../actions";
 import { ProfileForm } from "./profile-form";
+import { MemberFeedbackForm } from "./feedback-form";
 
 export default async function MemberProfile() {
   const me = await requireMember();
@@ -39,6 +40,12 @@ export default async function MemberProfile() {
           <button className="btn-ghost w-full">{marketingOn ? "ยกเลิกรับข่าวสาร" : "รับข่าวสารและสิทธิพิเศษ"}</button>
         </form>
         <p className="mt-2 text-[11px] text-muted">การยกเลิกรับข่าวสารไม่กระทบสถานะสมาชิกและแต้มสะสม</p>
+      </section>
+
+      <section className="mt-4 rounded-2xl border border-line bg-white p-5">
+        <h2 className="mb-1 font-semibold">ให้คะแนนบริการ &amp; ข้อเสนอแนะ</h2>
+        <p className="mb-3 text-xs text-muted">ความคิดเห็นของคุณช่วยให้ MANA ดูแลคุณได้ดียิ่งขึ้น</p>
+        <MemberFeedbackForm branches={branchList} defaultBranchId={me.preferredBranchId} />
       </section>
 
       <form action={memberLogoutAction} className="mt-6">

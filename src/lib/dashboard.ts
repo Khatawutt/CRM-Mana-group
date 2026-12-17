@@ -3,6 +3,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { listCustomers } from "@/lib/customers";
 import { SEGMENTS, type SegmentKey } from "@/lib/segments";
+import { averageClvSatang, cateringWinRate, redemptionRate } from "@/lib/spec-modules";
 
 async function rows<T>(q: SQL): Promise<T[]> {
   const r = (await db.execute(q)) as unknown as { rows?: T[] } | T[];
@@ -93,8 +94,19 @@ export async function getDashboard(opts: { branchId: number | null; period: Peri
       (select count(*) from coupons)::int as coupons_issued,
       (select count(*) from coupons where status = 'used')::int as coupons_used`);
 
+  const [intelStats] = await rows<{ won: number; lost: number; avg_rating: string | null; fb_count: number; total_lifetime_rev: string; paying_members: number }>(sql`
+    select
+      (select count(*) from event_leads where status = 'won')::int as won,
+      (select count(*) from event_leads where status = 'lost')::int as lost,
+      (select avg(rating)::numeric(3,1) from feedback) as avg_rating,
+      (select count(*) from feedback)::int as fb_count,
+      (select coalesce(sum(net_amount_satang), 0) from transactions where customer_id is not null)::bigint as total_lifetime_rev,
+      (select count(distinct customer_id) from transactions where customer_id is not null)::int as paying_members`);
+
   const revenue = Number(sales.revenue);
   const totalRevenue = Number(sales.total_revenue);
+  const couponsIssued = campStats?.coupons_issued ?? 0;
+  const couponsUsed = campStats?.coupons_used ?? 0;
   return {
     range: { start, end },
     totalMembers: members.total,
@@ -115,8 +127,15 @@ export async function getDashboard(opts: { branchId: number | null; period: Peri
     tiers,
     campaigns: {
       active: campStats?.active_campaigns ?? 0,
-      issued: campStats?.coupons_issued ?? 0,
-      used: campStats?.coupons_used ?? 0,
+      issued: couponsIssued,
+      used: couponsUsed,
+    },
+    intelligence: {
+      avgClvSatang: averageClvSatang(Number(intelStats?.total_lifetime_rev ?? 0), intelStats?.paying_members ?? 0),
+      redemptionRate: redemptionRate(couponsUsed, couponsIssued),
+      cateringWinRate: cateringWinRate(intelStats?.won ?? 0, intelStats?.lost ?? 0),
+      avgRating: intelStats?.avg_rating ? Number(intelStats.avg_rating) : null,
+      feedbackCount: intelStats?.fb_count ?? 0,
     },
     atRisk: scoped
       .filter((c) => c.segment === "at_risk" && c.totalSatang > 0)
