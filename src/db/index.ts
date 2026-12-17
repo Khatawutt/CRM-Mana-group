@@ -18,7 +18,7 @@ function getDb(): DB {
   if (!g.__manaDb) {
     const url = process.env.DATABASE_URL;
     if (url) {
-      const client = postgres(url, { prepare: false });
+      const client = postgres(url, { prepare: false, max: 5, idle_timeout: 20 });
       g.__manaDb = drizzlePg(client, { schema }) as unknown as DB;
     } else {
       acquireLock(dataDir);
