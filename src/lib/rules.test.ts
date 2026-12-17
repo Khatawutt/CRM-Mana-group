@@ -3,6 +3,9 @@ import { MANA_REWARDS, MANA_TIERS, bangkokToday, canReverseRedemption, pickTier,
 import { segmentOf } from "./segments";
 import { can } from "./permissions";
 import { isValidThaiMobile, maskPhone, normalizePhone } from "./format";
+import { couponBlocker, generateCouponCode } from "./campaigns";
+import { escapeCsvCell, toCsv } from "./csv";
+import { parsePosTransaction } from "./pos";
 
 const tiers = MANA_TIERS.map((t, i) => ({ ...t, id: i + 1 }));
 const now = new Date("2026-12-14T12:00:00Z");
@@ -119,5 +122,51 @@ describe("redemption", () => {
     expect(can("owner", "points.redeem")).toBe(false);
     expect(can("staff", "points.reverseRedeem")).toBe(false);
     expect(can("supervisor", "points.reverseRedeem")).toBe(true);
+  });
+});
+
+describe("phase 2 & 3 rules", () => {
+  it("enforces new permissions for approvals, users, campaigns, and exports", () => {
+    expect(can("supervisor", "points.requestAdjust")).toBe(true);
+    expect(can("staff", "points.requestAdjust")).toBe(false);
+    expect(can("owner", "users.manage")).toBe(true);
+    expect(can("supervisor", "users.manage")).toBe(false);
+    expect(can("bom", "campaigns.manage")).toBe(true);
+    expect(can("staff", "campaigns.manage")).toBe(false);
+    expect(can("staff", "coupons.redeem")).toBe(true);
+    expect(can("staff", "export.data")).toBe(false);
+    expect(can("supervisor", "export.data")).toBe(true);
+  });
+
+  it("validates campaign coupons and generates deterministic codes", () => {
+    expect(couponBlocker({ status: "active", expiresAt: "2026-12-31" }, "2026-12-17")).toBeNull();
+    expect(couponBlocker({ status: "active", expiresAt: "2026-12-31" }, "2027-01-01")).toContain("หมดอายุ");
+    expect(couponBlocker({ status: "used", expiresAt: null }, "2026-12-17")).toContain("ใช้ไปแล้ว");
+    expect(generateCouponCode("welcome-12", 42)).toBe("WELCOME1-00042");
+  });
+
+  it("escapes CSV cells with BOM and guards against formula injection", () => {
+    expect(escapeCsvCell("a,b")).toBe('"a,b"');
+    expect(escapeCsvCell("=SUM(A1:A2)")).toBe("'=SUM(A1:A2)");
+    const csv = toCsv(["Name", "Note"], [["สมชาย", 'ชอบ "Latte"']]);
+    expect(csv.startsWith("\uFEFFName,Note\r\n")).toBe(true);
+    expect(csv).toContain('สมชาย,"ชอบ ""Latte"""');
+  });
+
+  it("normalizes POS transaction payloads", () => {
+    const ok = parsePosTransaction({
+      branchCode: "garden",
+      billNo: "POS-999",
+      netAmountBaht: 1250,
+      phone: "+66 81-234-5678",
+      memberCode: "mana-000001",
+    });
+    expect(ok.success).toBe(true);
+    if (ok.success) {
+      expect(ok.data.branchCode).toBe("GARDEN");
+      expect(ok.data.phone).toBe("0812345678");
+      expect(ok.data.memberCode).toBe("MANA-000001");
+    }
+    expect(parsePosTransaction({ branchCode: "GARDEN", billNo: "X", netAmountBaht: -10 }).success).toBe(false);
   });
 });

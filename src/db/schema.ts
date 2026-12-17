@@ -155,6 +155,71 @@ export const transactions = pgTable(
   ],
 );
 
+// ── Point Adjustment Approvals (Phase 2) ────────────────────────
+export const POINT_ADJUST_STATUSES = ["pending", "approved", "rejected"] as const;
+export type PointAdjustStatus = (typeof POINT_ADJUST_STATUSES)[number];
+
+export const pointAdjustmentRequests = pgTable(
+  "point_adjustment_requests",
+  {
+    id: serial("id").primaryKey(),
+    customerId: integer("customer_id").notNull().references(() => customers.id),
+    branchId: integer("branch_id").references(() => branches.id),
+    points: integer("points").notNull(),
+    reason: text("reason").notNull(),
+    status: text("status", { enum: POINT_ADJUST_STATUSES }).notNull().default("pending"),
+    requestedById: integer("requested_by_id").notNull().references(() => users.id),
+    reviewedById: integer("reviewed_by_id").references(() => users.id),
+    reviewNote: text("review_note"),
+    ledgerId: integer("ledger_id").references(() => pointsLedger.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  },
+  (t) => [index("point_adj_req_status_idx").on(t.status, t.createdAt)],
+);
+
+// ── Campaigns & Coupons (Phase 2) ───────────────────────────────
+export const CAMPAIGN_TYPES = ["birthday", "at_risk", "vip", "general"] as const;
+export type CampaignType = (typeof CAMPAIGN_TYPES)[number];
+
+export const campaigns = pgTable("campaigns", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  type: text("type", { enum: CAMPAIGN_TYPES }).notNull().default("general"),
+  targetSegment: text("target_segment"), // null = all segments
+  description: text("description"),
+  discountText: text("discount_text").notNull(),
+  startsAt: date("starts_at"),
+  endsAt: date("ends_at"),
+  active: boolean("active").notNull().default(true),
+  createdById: integer("created_by_id").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const COUPON_STATUSES = ["active", "used", "expired"] as const;
+export type CouponStatus = (typeof COUPON_STATUSES)[number];
+
+export const coupons = pgTable(
+  "coupons",
+  {
+    id: serial("id").primaryKey(),
+    campaignId: integer("campaign_id").notNull().references(() => campaigns.id),
+    customerId: integer("customer_id").notNull().references(() => customers.id),
+    code: text("code").notNull().unique(),
+    status: text("status", { enum: COUPON_STATUSES }).notNull().default("active"),
+    expiresAt: date("expires_at"),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    usedBranchId: integer("used_branch_id").references(() => branches.id),
+    usedById: integer("used_by_id").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("coupons_campaign_customer_uq").on(t.campaignId, t.customerId),
+    index("coupons_customer_status_idx").on(t.customerId, t.status),
+  ],
+);
+
 // ── Governance ──────────────────────────────────────────────────
 export const auditLogs = pgTable(
   "audit_logs",

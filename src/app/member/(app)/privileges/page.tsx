@@ -1,9 +1,11 @@
 import { notFound } from "next/navigation";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { rewards } from "@/db/schema";
+import { campaigns, coupons, rewards } from "@/db/schema";
 import { requireMember } from "@/lib/member-session";
 import { getMemberOverview } from "@/lib/member-data";
+import { bangkokToday } from "@/lib/membership";
+import { couponBlocker } from "@/lib/campaigns";
 import { formatBaht, formatDate } from "@/lib/format";
 
 const TIER_CARD: Record<string, string> = {
@@ -17,6 +19,22 @@ export default async function PrivilegesPage() {
   const d = await getMemberOverview(me.id);
   if (!d) notFound();
   const menu = await db.select().from(rewards).where(eq(rewards.active, true)).orderBy(asc(rewards.rank));
+  const today = bangkokToday();
+  const myCoupons = (
+    await db
+      .select({
+        id: coupons.id,
+        code: coupons.code,
+        status: coupons.status,
+        expiresAt: coupons.expiresAt,
+        campaignName: campaigns.name,
+        discountText: campaigns.discountText,
+      })
+      .from(coupons)
+      .innerJoin(campaigns, eq(campaigns.id, coupons.campaignId))
+      .where(and(eq(coupons.customerId, me.id), eq(coupons.status, "active")))
+      .orderBy(desc(coupons.createdAt))
+  ).filter((c) => !couponBlocker(c, today));
   const pts = d.stats.points;
 
   return (
@@ -31,6 +49,28 @@ export default async function PrivilegesPage() {
         </div>
         <p className="max-w-[55%] text-right text-[11px] text-ivory/75">ทุกการใช้จ่าย 25 บาท สะสมได้ 1 คะแนน</p>
       </div>
+
+      {myCoupons.length > 0 && (
+        <section className="mt-6">
+          <h2 className="font-semibold">คูปองของคุณ ({myCoupons.length})</h2>
+          <p className="text-xs text-muted">แสดงบัตรสมาชิกให้พนักงานกดใช้สิทธิ์ที่หน้าร้าน</p>
+          <ul className="mt-3 space-y-2.5">
+            {myCoupons.map((c) => (
+              <li key={c.id} className="rounded-2xl border border-champagne bg-champagne-100/70 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-mono text-[11px] tracking-widest text-champagne-700">{c.code}</p>
+                    <p className="font-semibold text-emerald">{c.campaignName}</p>
+                    <p className="text-sm">{c.discountText}</p>
+                  </div>
+                  <span className="chip bg-emerald text-ivory">ใช้ได้</span>
+                </div>
+                {c.expiresAt && <p className="mt-1.5 text-[11px] text-muted">หมดเขต {formatDate(c.expiresAt)}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Redemption menu (from poster) */}
       <h2 className="mt-6 font-semibold">รับสิทธิแลกซื้อ</h2>

@@ -190,6 +190,59 @@ async function main() {
     });
   }
 
+  // Seed demo campaigns, sample coupons, and a pending point adjustment request.
+  const bom = users.find((u) => u.role === "bom")!;
+  const sup = users.find((u) => u.role === "supervisor")!;
+  const [welcomeCamp, vipCamp] = await db
+    .insert(s.campaigns)
+    .values([
+      {
+        code: "WELCOMEBACK",
+        name: "คิดถึงนะ! Welcome Back MANA",
+        type: "at_risk",
+        targetSegment: "at_risk",
+        discountText: "รับฟรีเครื่องดื่มซิกเนเจอร์ 1 แก้ว เมื่อทานครบ 800 บาท",
+        description: "สำหรับสมาชิกที่ไม่ได้กลับมา 45–90 วัน (เฉพาะลูกค้าที่ยินยอมรับข่าวสาร)",
+        endsAt: "2026-12-31",
+        createdById: bom.id,
+      },
+      {
+        code: "SAGEVIP",
+        name: "MANA SAGE Exclusive Dessert",
+        type: "vip",
+        targetSegment: "vip",
+        discountText: "ฟรีของหวานประจำวัน 1 ที่ สำหรับสมาชิก SAGE",
+        description: "สิทธิพิเศษเฉพาะสมาชิกระดับ SAGE ใช้ได้ทั้งสองสาขา",
+        endsAt: "2026-12-31",
+        createdById: bom.id,
+      },
+    ])
+    .returning();
+
+  const sampleCusts = await db.select({ id: s.customers.id }).from(s.customers).limit(12);
+  if (sampleCusts.length > 0) {
+    await db
+      .insert(s.coupons)
+      .values(
+        sampleCusts.slice(0, 8).map((c, idx) => ({
+          campaignId: idx < 4 ? welcomeCamp.id : vipCamp.id,
+          customerId: c.id,
+          code: `${idx < 4 ? "WELCOME" : "SAGEVIP"}-${String(c.id).padStart(5, "0")}`,
+          status: "active" as const,
+          expiresAt: "2026-12-31",
+        })),
+      )
+      .onConflictDoNothing();
+
+    await db.insert(s.pointAdjustmentRequests).values({
+      customerId: sampleCusts[0].id,
+      branchId: garden.id,
+      points: 40,
+      reason: "ตกหล่นบันทึกบิลโต๊ะ 12 ช่วงระบบ POS หน้าร้านขัดข้อง (DEMO)",
+      requestedById: sup.id,
+    });
+  }
+
   await db.insert(s.auditLogs).values({
     action: "system.seed", entity: "database", details: { customers: N, note: "Synthetic demo data" },
   });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { redeemRewardAction, reverseRedemptionAction, type RedeemState } from "./actions";
+import { redeemCouponAction, redeemRewardAction, reverseRedemptionAction, type RedeemState } from "./actions";
 
 export type RewardOption = {
   id: number;
@@ -91,6 +91,70 @@ export function ReverseForm({ ledgerId }: { ledgerId: number }) {
       <input name="reason" required minLength={5} placeholder="เหตุผลที่ยกเลิก" className="input w-40 py-1 text-xs" />
       <button className="btn-ghost px-2 py-1 text-xs" disabled={pending}>ยกเลิก</button>
       {state?.error && <span className="text-xs text-danger">{state.error}</span>}
+    </form>
+  );
+}
+
+export type CouponOption = {
+  id: number;
+  code: string;
+  campaignName: string;
+  discountText: string;
+  expiresAt: string | null;
+  blocker: string | null;
+};
+
+export function RedeemCouponForm({
+  coupons,
+  branches,
+  lockedBranchId,
+}: {
+  coupons: CouponOption[];
+  branches: { id: number; name: string }[];
+  lockedBranchId: number | null;
+}) {
+  const [state, action, pending] = useActionState(redeemCouponAction, null);
+  return (
+    <form
+      action={action}
+      className="space-y-3"
+      onSubmit={(e) => {
+        const btn = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+        if (btn && !window.confirm(`ยืนยันใช้คูปอง ${btn.dataset.code} (${btn.dataset.discount})?`)) e.preventDefault();
+      }}
+    >
+      {lockedBranchId ? (
+        <input type="hidden" name="branchId" value={lockedBranchId} />
+      ) : (
+        <div>
+          <label className="label" htmlFor="couponBranch">ใช้ที่สาขา</label>
+          <select id="couponBranch" name="branchId" className="input">
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        </div>
+      )}
+      <Msg state={state} />
+      <ul className="space-y-2">
+        {coupons.map((c) => (
+          <li key={c.id} className="flex items-center justify-between gap-3 rounded-lg border border-champagne bg-champagne-100/50 px-3 py-2">
+            <div className="min-w-0">
+              <p className="font-mono text-xs text-champagne-700">{c.code}</p>
+              <p className="truncate text-sm font-medium">{c.campaignName} · {c.discountText}</p>
+              {c.blocker && <p className="text-xs text-danger">{c.blocker}</p>}
+            </div>
+            <button
+              name="couponId"
+              value={c.id}
+              data-code={c.code}
+              data-discount={c.discountText}
+              disabled={pending || !!c.blocker}
+              className="btn-primary shrink-0 px-3 py-1.5 text-xs"
+            >
+              ใช้คูปอง
+            </button>
+          </li>
+        ))}
+      </ul>
     </form>
   );
 }

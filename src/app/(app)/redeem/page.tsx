@@ -1,13 +1,17 @@
 import Link from "next/link";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { branches as branchTable } from "@/db/schema";
+import { branches as branchTable, campaigns, coupons } from "@/db/schema";
 import { requirePagePermission } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { getCustomer, listCustomers } from "@/lib/customers";
 import { pointBalance, rewardOptions, todaysRedemptions } from "@/lib/redemption";
+import { bangkokToday } from "@/lib/membership";
+import { couponBlocker } from "@/lib/campaigns";
 import { formatDateTime, fullName, maskPhone } from "@/lib/format";
 import { TierChip } from "@/components/chips";
-import { RedeemForm, ReverseForm } from "./forms";
+import { RedeemCouponForm, RedeemForm, ReverseForm } from "./forms";
+import { QrCameraScanner } from "./qr-scanner";
 
 // Counter flow: scan the member QR (a USB/Bluetooth scanner types the member code + Enter)
 // or type 3+ characters of a name / phone → pick the member → redeem one poster reward.
@@ -26,6 +30,31 @@ export default async function RedeemPage({ searchParams }: PageProps<"/redeem">)
   const member = selectedId ? await getCustomer(selectedId) : null;
   const balance = member ? await pointBalance(member.customer.id) : 0;
   const options = member ? await rewardOptions(balance) : [];
+  const todayStr = bangkokToday();
+  const memberCoupons = member
+    ? (
+        await db
+          .select({
+            id: coupons.id,
+            code: coupons.code,
+            status: coupons.status,
+            expiresAt: coupons.expiresAt,
+            campaignName: campaigns.name,
+            discountText: campaigns.discountText,
+          })
+          .from(coupons)
+          .innerJoin(campaigns, eq(campaigns.id, coupons.campaignId))
+          .where(and(eq(coupons.customerId, member.customer.id), eq(coupons.status, "active")))
+          .orderBy(desc(coupons.createdAt))
+      ).map((c) => ({
+        id: c.id,
+        code: c.code,
+        campaignName: c.campaignName,
+        discountText: c.discountText,
+        expiresAt: c.expiresAt,
+        blocker: couponBlocker(c, todayStr),
+      }))
+    : [];
   const branchList = await db.select({ id: branchTable.id, name: branchTable.name }).from(branchTable);
   const today = await todaysRedemptions(user.branchId);
   const canReverse = can(user.role, "points.reverseRedeem");
@@ -48,6 +77,7 @@ export default async function RedeemPage({ searchParams }: PageProps<"/redeem">)
           autoComplete="off"
         />
         <button className="btn-primary">ค้นหา</button>
+        <QrCameraScanner />
       </form>
 
       {!member && q.length > 0 && q.length < 3 && <p className="card text-sm text-muted">พิมพ์อย่างน้อย 3 ตัวอักษร</p>}
@@ -85,10 +115,19 @@ export default async function RedeemPage({ searchParams }: PageProps<"/redeem">)
               <Link href="/redeem" className="btn-ghost">ลูกค้าคนถัดไป</Link>
             </div>
           </section>
-          <section className="card lg:col-span-3">
-            <h2 className="mb-1 font-semibold">เลือกเมนูที่แลก</h2>
-            <p className="mb-3 text-xs text-muted">หักแต้มในระบบ แล้วเก็บเงินราคาสมาชิกที่ POS ตามปกติ</p>
-            <RedeemForm customerId={member.customer.id} rewards={options} branches={branchList} lockedBranchId={user.branchId} />
+          <section className="space-y-6 lg:col-span-3">
+            <div className="card">
+              <h2 className="mb-1 font-semibold">เลือกเมนูที่แลก</h2>
+              <p className="mb-3 text-xs text-muted">หักแต้มในระบบ แล้วเก็บเงินราคาสมาชิกที่ POS ตามปกติ</p>
+              <RedeemForm customerId={member.customer.id} rewards={options} branches={branchList} lockedBranchId={user.branchId} />
+            </div>
+            {memberCoupons.length > 0 && (
+              <div className="card">
+                <h2 className="mb-1 font-semibold">คูปองแคมเปญของลูกค้า ({memberCoupons.length})</h2>
+                <p className="mb-3 text-xs text-muted">กดใช้คูปองเมื่อลูกค้าขอรับสิทธิ์ที่หน้าร้าน</p>
+                <RedeemCouponForm coupons={memberCoupons} branches={branchList} lockedBranchId={user.branchId} />
+              </div>
+            )}
           </section>
         </div>
       )}

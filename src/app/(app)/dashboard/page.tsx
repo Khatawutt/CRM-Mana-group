@@ -56,6 +56,14 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                 className={`px-3 py-1.5 ${period === p ? "bg-emerald text-ivory" : "hover:bg-ivory"}`}>{PERIODS[p]}</Link>
             ))}
           </div>
+          {can(user.role, "export.data") && (
+            <a
+              href={`/api/export/transactions?${new URLSearchParams({ period, ...(branchId ? { branch: String(branchId) } : {}) })}`}
+              className="btn-ghost py-1.5"
+            >
+              Export บิล CSV
+            </a>
+          )}
         </div>
       </header>
 
@@ -93,7 +101,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           </p>
           <div className="mt-5 space-y-2 border-t border-line pt-4">
             <p className="label">Member Revenue Share</p>
-            <p className="text-sm text-muted">รอเชื่อม POS (Phase 3) เพื่อดึงยอดขายรวมของร้าน</p>
+            {d.memberRevenueShare !== null ? (
+              <>
+                <p className="font-display text-3xl text-emerald">{formatPercent(d.memberRevenueShare)}</p>
+                <p className="text-xs text-muted">
+                  จากยอดขายรวม {formatBaht(d.totalRevenueSatang)} (รวมบิล Walk-in จาก POS)
+                </p>
+              </>
+            ) : (
+              <p className="text-sm text-muted">พร้อมคำนวณอัตโนมัติเมื่อเริ่มส่งบิล Walk-in ผ่าน POS API (`/api/v1/pos/transactions`)</p>
+            )}
           </div>
         </section>
 

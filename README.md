@@ -23,15 +23,25 @@ npm run dev        # http://localhost:3000
 | staff.garden@demo.local | Staff | MANA Garden |
 | staff.ratcha@demo.local | Staff | MANA Ratchayothin |
 
-## สิ่งที่มีใน Phase 1
+## สิ่งที่มีในระบบ (Phase 1 – Phase 3 Ready)
 
 | Module | หน้าจอ / ความสามารถ |
 |---|---|
-| CRM-01 Customer | สมัครสมาชิก (ตรวจเบอร์ซ้ำ รองรับ +66) ค้นหา แก้ไข โปรไฟล์ ประวัติ บันทึกการใช้บริการ |
-| CRM-02 Membership | ตามโปสเตอร์ MANA Membership: 3 ระดับ LAVENDER / OLIVE / SAGE (ยอดภายใน 2 ปี) · 25 บาท = 1 แต้ม · เมนูแลกแต้ม 5 รายการ · BOM ปรับค่าได้ · Points Ledger |
-| CRM-03 (manual) | บันทึกบิลด้วยมือ กันบันทึกบิลซ้ำต่อสาขา (รอเชื่อม POS ใน Phase 3) |
-| CRM-04 Dashboard | Total Members, New Customers, Repeat Rate, Avg Spending, VIP, Member Revenue, Retention, ยอดตามสาขา, Segment, At-Risk |
-| CRM-11 Admin | สิทธิ์ 4 ระดับตรวจฝั่ง Server · Audit Log · ความยินยอม PDPA แยก Privacy Notice กับการตลาด |
+| CRM-01 Customer | สมัครสมาชิก (ตรวจเบอร์ซ้ำ รองรับ +66) ค้นหา แก้ไข โปรไฟล์ ประวัติ บันทึกการใช้บริการ Export CSV (PDPA) |
+| CRM-02 Membership | 3 ระดับ LAVENDER / OLIVE / SAGE (ยอดภายใน 2 ปี) · 25 บาท = 1 แต้ม · BOM จัดการ Tier และเมนูแลกแต้ม (CRUD) · หน้าทบทวนระดับสมาชิก · คิวอนุมัติคำขอปรับแต้ม (Supervisor → BOM) · Points Ledger |
+| Counter Redeem | หน้า `/redeem` ตัดแต้มแลกเมนู + ยกเลิกภายในวันเดียวกัน + สแกน QR ด้วยกล้อง + ใช้คูปองแคมเปญ |
+| Campaigns & Coupons | หน้า `/campaigns` สร้างแคมเปญ (Birthday / At-Risk / VIP / General), แจกคูปองเฉพาะลูกค้าที่ยินยอม PDPA, แสดงใน Member App |
+| CRM-03 POS API | บันทึกบิลด้วยมือ + `POST /api/v1/pos/transactions` (กันบิลซ้ำต่อสาขา, ให้แต้มและอัปเกรด Tier อัตโนมัติ, รองรับบิล Walk-in) |
+| CRM-04 Dashboard | KPIs หลัก, Retention, Member Revenue Share, ยอดตามสาขา, Segment, At-Risk, Export บิล CSV |
+| CRM-11 Admin | สิทธิ์ 4 ระดับตรวจฝั่ง Server · หน้า `/users` จัดการบัญชีพนักงาน · Audit Log · ความยินยอม PDPA |
+
+## Production Deployment (Vercel + Neon PostgreSQL)
+
+1. คัดลอก `.env.example` เป็น `.env.local` (หรือตั้งค่าใน Vercel Environment Variables)
+2. ตั้งค่า `DATABASE_URL` ชี้ไปยัง Neon / PostgreSQL จริง และตั้ง `AUTH_SECRET`
+3. รัน `npm run db:migrate` เพื่อสร้างตารางจาก `drizzle/`
+4. (ทางเลือก) ตั้งค่า `POS_API_KEY` สำหรับ `POST /api/v1/pos/transactions` และ `LINE_CHANNEL_ID` / `LINE_CHANNEL_SECRET` สำหรับ LINE Login / LIFF
+5. หากไม่ตั้ง `DATABASE_URL` ระบบจะใช้ PGlite ในเครื่อง (`.data/pglite`) อัตโนมัติสำหรับการพัฒนา
 
 กฎสำคัญ
 - ค่าระดับสมาชิก อัตราแต้ม และเมนูแลกแต้มตั้งต้นตามโปสเตอร์ (`src/lib/membership.ts`) แก้ได้ที่หน้า Membership

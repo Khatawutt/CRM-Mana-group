@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { adjustPointsAction, recordVisitAction, type FormState } from "../actions";
+import { adjustPointsAction, recordVisitAction, requestAdjustPointsAction, type FormState } from "../actions";
 
 function Msg({ state }: { state: FormState }) {
   if (!state) return null;
@@ -74,6 +74,27 @@ export function AdjustPointsForm({ customerId }: { customerId: number }) {
       </div>
       <Msg state={state} />
       <button className="btn-ghost w-full" disabled={pending}>ปรับแต้ม (บันทึกใน Ledger + Audit)</button>
+    </form>
+  );
+}
+
+export function RequestAdjustPointsForm({ customerId }: { customerId: number }) {
+  const [state, action, pending] = useActionState(requestAdjustPointsAction, null);
+  return (
+    <form action={action} className="space-y-3">
+      <input type="hidden" name="customerId" value={customerId} />
+      <div className="grid grid-cols-3 gap-3">
+        <div>
+          <label className="label" htmlFor="reqPoints">แต้ม (+/-)</label>
+          <input id="reqPoints" name="points" type="number" required className="input" />
+        </div>
+        <div className="col-span-2">
+          <label className="label" htmlFor="reqReason">เหตุผล (บังคับ)</label>
+          <input id="reqReason" name="reason" required minLength={5} className="input" />
+        </div>
+      </div>
+      <Msg state={state} />
+      <button className="btn-ghost w-full" disabled={pending}>ส่งคำขอปรับแต้มให้ BOM อนุมัติ</button>
     </form>
   );
 }

@@ -41,7 +41,7 @@ export async function getDashboard(opts: { branchId: number | null; period: Peri
     left join membership_tiers mt on mt.id = m.tier_id
     where true ${bCust}`);
 
-  const [sales] = await rows<{ bills: number; revenue: string; buyers: number; repeat_buyers: number }>(sql`
+  const [sales] = await rows<{ bills: number; revenue: string; total_revenue: string; walkin_bills: number; buyers: number; repeat_buyers: number }>(sql`
     with p as (
       select t.customer_id, count(*) as n from transactions t
       where t.customer_id is not null and t.occurred_at >= ${s} and t.occurred_at < ${e} ${bTx}
@@ -50,6 +50,8 @@ export async function getDashboard(opts: { branchId: number | null; period: Peri
     select
       (select count(*) from transactions t where t.customer_id is not null and t.occurred_at >= ${s} and t.occurred_at < ${e} ${bTx})::int as bills,
       (select coalesce(sum(t.net_amount_satang),0) from transactions t where t.customer_id is not null and t.occurred_at >= ${s} and t.occurred_at < ${e} ${bTx})::bigint as revenue,
+      (select coalesce(sum(t.net_amount_satang),0) from transactions t where t.occurred_at >= ${s} and t.occurred_at < ${e} ${bTx})::bigint as total_revenue,
+      (select count(*) from transactions t where t.customer_id is null and t.occurred_at >= ${s} and t.occurred_at < ${e} ${bTx})::int as walkin_bills,
       (select count(*) from p)::int as buyers,
       (select count(*) from p where p.n >= 2 or exists (
         select 1 from transactions t where t.customer_id = p.customer_id and t.occurred_at < ${s} ${bTx}))::int as repeat_buyers`);
@@ -86,12 +88,15 @@ export async function getDashboard(opts: { branchId: number | null; period: Peri
   );
 
   const revenue = Number(sales.revenue);
+  const totalRevenue = Number(sales.total_revenue);
   return {
     range: { start, end },
     totalMembers: members.total,
     newCustomers: members.new_in_period,
     vipCustomers: members.vip,
     memberRevenueSatang: revenue,
+    totalRevenueSatang: totalRevenue,
+    memberRevenueShare: sales.walkin_bills > 0 && totalRevenue > 0 ? revenue / totalRevenue : null,
     memberBills: sales.bills,
     avgSpendSatang: sales.bills ? Math.round(revenue / sales.bills) : 0,
     activeCustomers: sales.buyers,

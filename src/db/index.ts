@@ -1,8 +1,10 @@
-// Development database: PGlite (real PostgreSQL compiled to WASM, stored in ./.data).
-// No cloud resources. To move to Neon later, swap getDb() for drizzle-orm/neon-http
-// with DATABASE_URL — the schema and queries stay the same.
+// Dual-mode database connection:
+// - Production / Cloud (DATABASE_URL set): PostgreSQL via postgres.js (works with Neon, Supabase, RDS, etc.)
+// - Local Development (no DATABASE_URL): PGlite (PostgreSQL WASM in ./.data/pglite) with process lock.
+import postgres from "postgres";
+import { drizzle as drizzlePg } from "drizzle-orm/postgres-js";
 import { PGlite } from "@electric-sql/pglite";
-import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
+import { drizzle as drizzlePglite, type PgliteDatabase } from "drizzle-orm/pglite";
 import * as schema from "./schema";
 import { acquireLock } from "./local-lock";
 
@@ -11,11 +13,17 @@ export type DB = PgliteDatabase<typeof schema>;
 const dataDir = process.env.PGLITE_DIR ?? "./.data/pglite";
 const g = globalThis as unknown as { __manaDb?: DB };
 
-/** Opens the database on first use only (so `next build` never touches it) and locks it to this process. */
+/** Opens the database on first use only (so `next build` never touches it). */
 function getDb(): DB {
   if (!g.__manaDb) {
-    acquireLock(dataDir);
-    g.__manaDb = drizzle(new PGlite(dataDir), { schema });
+    const url = process.env.DATABASE_URL;
+    if (url) {
+      const client = postgres(url, { prepare: false });
+      g.__manaDb = drizzlePg(client, { schema }) as unknown as DB;
+    } else {
+      acquireLock(dataDir);
+      g.__manaDb = drizzlePglite(new PGlite(dataDir), { schema });
+    }
   }
   return g.__manaDb;
 }

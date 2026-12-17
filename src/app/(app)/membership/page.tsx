@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { memberships, membershipTiers, rewards } from "@/db/schema";
+import { memberships, membershipTiers, pointAdjustmentRequests, rewards } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { formatBaht, formatDate, formatNumber } from "@/lib/format";
 import { TierForm } from "./tier-form";
+import { CreateRewardForm, RewardEditForm } from "./reward-form";
 
 const CARD: Record<string, string> = {
   LAVENDER: "bg-white",
@@ -23,6 +24,13 @@ export default async function MembershipPage() {
     .orderBy(membershipTiers.rank);
   const rewardList = await db.select().from(rewards).orderBy(asc(rewards.rank));
   const editable = can(user.role, "settings.manage");
+  const canApprove = can(user.role, "points.adjust");
+  const [{ pendingCount }] = canApprove
+    ? await db
+        .select({ pendingCount: sql<number>`count(*)::int` })
+        .from(pointAdjustmentRequests)
+        .where(eq(pointAdjustmentRequests.status, "pending"))
+    : [{ pendingCount: 0 }];
 
   return (
     <div className="space-y-6">
@@ -32,7 +40,17 @@ export default async function MembershipPage() {
           <h1 className="font-display text-3xl">MANA Membership</h1>
           <p className="text-sm text-muted">ตามโปสเตอร์ MANA Membership ปัจจุบัน · ทุกการใช้จ่าย 25 บาท สะสมได้ 1 คะแนน · ระดับคิดจากยอดใช้จ่ายภายใน 2 ปี</p>
         </div>
-        {can(user.role, "tier.review") && <Link href="/membership/review" className="btn-primary">ทบทวนระดับสมาชิก</Link>}
+        <div className="flex flex-wrap gap-2">
+          {canApprove && (
+            <Link href="/membership/approvals" className="btn-ghost">
+              คำขอปรับแต้ม
+              {pendingCount > 0 && (
+                <span className="chip bg-danger text-white">{pendingCount}</span>
+              )}
+            </Link>
+          )}
+          {can(user.role, "tier.review") && <Link href="/membership/review" className="btn-primary">ทบทวนระดับสมาชิก</Link>}
+        </div>
       </header>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -60,21 +78,44 @@ export default async function MembershipPage() {
       <section className="card overflow-x-auto p-0">
         <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 pt-5 pb-2">
           <h2 className="font-semibold">เมนูแลกแต้ม (รับสิทธิแลกซื้อ)</h2>
-          <p className="text-xs text-muted">หมดเขต {formatDate(rewardList[0]?.validUntil ?? null)} · การตัดแต้มที่หน้าร้านจะเปิดใน Phase 2</p>
+          <p className="text-xs text-muted">
+            หมดเขต {formatDate(rewardList.find((r) => r.active)?.validUntil ?? null)} · พนักงานตัดแต้มได้ที่หน้า <Link href="/redeem" className="underline">แลกแต้ม</Link>
+          </p>
         </div>
-        <table className="w-full min-w-[560px]">
-          <thead><tr><th className="th">แต้ม</th><th className="th">เมนู</th><th className="th text-right">ราคาแลกซื้อ</th><th className="th text-right">ราคาปกติ</th></tr></thead>
+        <table className="w-full min-w-[600px]">
+          <thead>
+            <tr>
+              <th className="th">รหัส / แต้ม</th>
+              <th className="th">เมนู</th>
+              <th className="th text-right">ราคาแลกซื้อ</th>
+              <th className="th text-right">ราคาปกติ</th>
+              <th className="th">สถานะ</th>
+            </tr>
+          </thead>
           <tbody>
             {rewardList.map((r) => (
-              <tr key={r.id}>
-                <td className="td font-medium">{r.pointsCost} POINT</td>
-                <td className="td">{r.name}</td>
+              <tr key={r.id} className={r.active ? "" : "opacity-55"}>
+                <td className="td">
+                  <p className="font-medium">{r.pointsCost} POINT</p>
+                  <p className="font-mono text-[11px] text-muted">{r.code}</p>
+                </td>
+                <td className="td">
+                  <p>{r.name}</p>
+                  {r.validUntil && <p className="text-[11px] text-muted">ถึง {formatDate(r.validUntil)}</p>}
+                  {editable && <RewardEditForm reward={r} />}
+                </td>
                 <td className="td text-right font-medium text-emerald">{formatBaht(r.memberPriceSatang)}</td>
                 <td className="td text-right text-muted line-through">{r.normalPriceSatang ? formatBaht(r.normalPriceSatang) : "—"}</td>
+                <td className="td">
+                  <span className={`chip ${r.active ? "bg-success/10 text-success" : "bg-ivory text-muted"}`}>
+                    {r.active ? "เปิดแลก" : "ปิดชั่วคราว"}
+                  </span>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
+        {editable && <CreateRewardForm />}
       </section>
 
       <section className="card text-sm">
@@ -82,7 +123,7 @@ export default async function MembershipPage() {
         <ul className="list-disc space-y-1 pl-5 text-muted">
           <li>แต้มเปลี่ยนได้ผ่านรายการใน Ledger เท่านั้น (ได้รับ / แลก / ปรับ / หมดอายุ / คืน) ยอดคงเหลือ = ผลรวมของรายการ</li>
           <li>ทุก 25 บาทของยอดสุทธิ ได้ 1 แต้ม (ปัดเศษลง) เช่น บิล 1,250 บาท = 50 แต้ม</li>
-          <li>การปรับแต้มต้องระบุเหตุผล ทำได้เฉพาะ BOM และบันทึก Audit Log ทุกครั้ง</li>
+          <li>การปรับแต้มโดยตรงทำได้เฉพาะ BOM ส่วน Supervisor สามารถส่งคำขอให้ BOM อนุมัติได้ พร้อมบันทึก Audit Log ทุกครั้ง</li>
           <li>ระดับสมาชิกอัปเกรดอัตโนมัติเมื่อยอดภายใน 2 ปีถึงเกณฑ์ การลดระดับทำผ่านหน้า &ldquo;ทบทวนระดับสมาชิก&rdquo; และต้องให้ BOM อนุมัติ</li>
           <li>บิลเดียวกันในสาขาเดียวกันบันทึกซ้ำไม่ได้ (กันยอดและแต้มซ้ำ)</li>
         </ul>

@@ -11,6 +11,7 @@ import {
   customerConsents,
   memberships,
   membershipTiers,
+  pointAdjustmentRequests,
   pointsLedger,
   transactions,
 } from "@/db/schema";
@@ -271,4 +272,39 @@ export async function adjustPointsAction(_prev: FormState, fd: FormData): Promis
   await logAudit({ userId: user.id, action: "points.adjust", entity: "customer", entityId: customerId, details: { points, reason } });
   revalidatePath(`/customers/${customerId}`);
   return { ok: `ปรับแต้ม ${points > 0 ? "+" : ""}${points} แล้ว` };
+}
+
+export async function requestAdjustPointsAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  let user: CurrentUser;
+  try {
+    user = await requirePermission("points.requestAdjust");
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  const parsed = adjustSchema.safeParse({ customerId: fd.get("customerId"), points: fd.get("points"), reason: fd.get("reason") });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { customerId, points, reason } = parsed.data;
+
+  const [req] = await db
+    .insert(pointAdjustmentRequests)
+    .values({
+      customerId,
+      branchId: user.branchId,
+      points,
+      reason,
+      requestedById: user.id,
+    })
+    .returning({ id: pointAdjustmentRequests.id });
+
+  await logAudit({
+    userId: user.id,
+    action: "points.adjust.request",
+    entity: "customer",
+    entityId: customerId,
+    branchId: user.branchId,
+    details: { requestId: req.id, points, reason },
+  });
+  revalidatePath(`/customers/${customerId}`);
+  revalidatePath("/membership/approvals");
+  return { ok: `ส่งคำขอปรับแต้ม ${points > 0 ? "+" : ""}${points} ให้ BOM อนุมัติแล้ว` };
 }

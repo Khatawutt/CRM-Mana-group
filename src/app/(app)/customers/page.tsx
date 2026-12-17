@@ -36,7 +36,17 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
           <p className="text-xs tracking-[0.2em] text-champagne-700 uppercase">Central Customer Database</p>
           <h1 className="font-display text-3xl">Customers</h1>
         </div>
-        {can(user.role, "customer.create") && <Link href="/customers/new" className="btn-primary">+ สมัครสมาชิก</Link>}
+        <div className="flex flex-wrap gap-2">
+          {can(user.role, "export.data") && (
+            <a
+              href={`/api/export/customers?${new URLSearchParams({ ...(q && { q }), ...(seg && { segment: seg }) })}`}
+              className="btn-ghost"
+            >
+              Export CSV
+            </a>
+          )}
+          {can(user.role, "customer.create") && <Link href="/customers/new" className="btn-primary">+ สมัครสมาชิก</Link>}
+        </div>
       </header>
 
       <form className="card flex flex-wrap gap-3" action="/customers">

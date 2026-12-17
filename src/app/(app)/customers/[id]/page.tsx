@@ -8,7 +8,7 @@ import { getCustomer } from "@/lib/customers";
 import { displayPhone, formatBaht, formatDate, formatDateTime, fullName, maskPhone } from "@/lib/format";
 import { SegmentChip, TierChip } from "@/components/chips";
 import { setMarketingConsentAction } from "../actions";
-import { AdjustPointsForm, RecordVisitForm } from "./forms";
+import { AdjustPointsForm, RecordVisitForm, RequestAdjustPointsForm } from "./forms";
 import { RedeemForm } from "../../redeem/forms";
 import { rewardOptions } from "@/lib/redemption";
 
@@ -152,11 +152,19 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             )}
           </section>
 
-          {can(user.role, "points.adjust") && (
+          {can(user.role, "points.adjust") ? (
             <section className="card">
               <h2 className="mb-3 font-semibold">ปรับแต้ม (BOM)</h2>
               <AdjustPointsForm customerId={c.id} />
             </section>
+          ) : (
+            can(user.role, "points.requestAdjust") && (
+              <section className="card">
+                <h2 className="mb-1 font-semibold">ขอปรับแต้ม (ส่ง BOM อนุมัติ)</h2>
+                <p className="mb-3 text-xs text-muted">คำขอจะถูกส่งไปที่คิวอนุมัติของ BOM ก่อนมีผลใน Points Ledger</p>
+                <RequestAdjustPointsForm customerId={c.id} />
+              </section>
+            )
           )}
         </div>
       </div>

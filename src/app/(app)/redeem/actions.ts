@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { and, eq, like, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { branches, memberships, pointsLedger, rewards } from "@/db/schema";
+import { branches, campaigns, coupons, memberships, pointsLedger, rewards } from "@/db/schema";
 import { requirePermission, type CurrentUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { bangkokToday, canReverseRedemption, redeemBlocker } from "@/lib/membership";
+import { couponBlocker } from "@/lib/campaigns";
 import { formatBaht } from "@/lib/format";
 
 export type RedeemState = { error?: string; ok?: string } | null;
@@ -114,4 +115,55 @@ export async function reverseRedemptionAction(_prev: RedeemState, fd: FormData):
   revalidatePath(`/customers/${result.customerId}`);
   revalidatePath("/redeem");
   return { ok: `ยกเลิกแล้ว คืน ${result.points} แต้ม` };
+}
+
+/** Redeem a customer's campaign coupon at the counter (row-locked to block double redemption). */
+export async function redeemCouponAction(_prev: RedeemState, fd: FormData): Promise<RedeemState> {
+  let user: CurrentUser;
+  try {
+    user = await requirePermission("coupons.redeem");
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  const couponId = Number(fd.get("couponId"));
+  const branchId = user.branchId ?? Number(fd.get("branchId"));
+  if (!couponId || !branchId) return { error: "ข้อมูลคูปองหรือสาขาไม่ครบ" };
+
+  const result = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ coupon: coupons, campaignName: campaigns.name, discountText: campaigns.discountText })
+      .from(coupons)
+      .innerJoin(campaigns, eq(campaigns.id, coupons.campaignId))
+      .where(eq(coupons.id, couponId))
+      .for("update");
+    if (!row) return { error: "ไม่พบคูปอง" } as const;
+    const blocker = couponBlocker(row.coupon, bangkokToday());
+    if (blocker) return { error: blocker } as const;
+
+    await tx
+      .update(coupons)
+      .set({ status: "used", usedAt: new Date(), usedBranchId: branchId, usedById: user.id })
+      .where(eq(coupons.id, couponId));
+    return {
+      customerId: row.coupon.customerId,
+      code: row.coupon.code,
+      campaignName: row.campaignName,
+      discountText: row.discountText,
+    } as const;
+  });
+
+  if ("error" in result) return { error: result.error };
+
+  await logAudit({
+    userId: user.id,
+    action: "coupon.redeem",
+    entity: "customer",
+    entityId: result.customerId,
+    branchId,
+    details: { couponId, code: result.code, campaignName: result.campaignName },
+  });
+  revalidatePath("/redeem");
+  revalidatePath("/campaigns");
+  revalidatePath("/member/privileges");
+  return { ok: `ใช้คูปอง ${result.code} (${result.discountText}) เรียบร้อยแล้ว` };
 }

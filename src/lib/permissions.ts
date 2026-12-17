@@ -12,9 +12,14 @@ export const PERMISSIONS = {
   "visit.record": ["bom", "supervisor", "staff"],
   "points.redeem": ["bom", "supervisor", "staff"], // redeem a poster reward at the counter
   "points.reverseRedeem": ["bom", "supervisor"], // cancel a same-day redemption
-  "points.adjust": ["bom"], // supervisor: needs approval (Phase 2)
+  "points.requestAdjust": ["bom", "supervisor"], // supervisor submits request → BOM approves
+  "points.adjust": ["bom"], // direct adjustment or approve pending requests
   "settings.manage": ["bom"],
   "tier.review": ["owner", "bom"], // view the review; applying needs settings.manage
+  "users.manage": ["owner", "bom"],
+  "campaigns.manage": ["owner", "bom"],
+  "coupons.redeem": ["bom", "supervisor", "staff"],
+  "export.data": ["owner", "bom", "supervisor"],
   "audit.view": ["owner", "bom"],
 } as const satisfies Record<string, readonly Role[]>;
 
