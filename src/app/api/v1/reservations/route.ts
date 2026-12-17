@@ -1,20 +1,13 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { branches, reservations } from "@/db/schema";
+import { verifyApiKey } from "@/lib/api-auth";
 import { findByPhone } from "@/lib/customers";
 import { isValidThaiMobile, normalizePhone } from "@/lib/format";
 import { logAudit } from "@/lib/audit";
-
-function verifyApiKey(provided: string | null) {
-  const expected = process.env.POS_API_KEY;
-  if (!expected || !provided) return false;
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
+import { logIntegrationEvent } from "@/lib/integration-events";
 
 const schema = z.object({
   branchCode: z.string().trim().min(1),
@@ -71,6 +64,13 @@ export async function POST(request: Request) {
     entityId: created.id,
     branchId: branch.id,
     details: { customerId: member?.id ?? null, partySize: parsed.data.partySize },
+  });
+  await logIntegrationEvent({
+    source: "reservation",
+    eventType: "reservation.create",
+    externalId: String(created.id),
+    status: "processed",
+    summary: `${parsed.data.guestName} · ${parsed.data.partySize} ท่าน @ ${branch.code}`,
   });
 
   return NextResponse.json({

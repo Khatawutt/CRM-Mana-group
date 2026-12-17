@@ -60,6 +60,11 @@ export function redemptionRate(used: number, issued: number): number | null {
   return issued > 0 ? used / issued : null;
 }
 
+/** Spec v1.0 §11: Campaign Conversion = Converted recipients ÷ Total recipients. */
+export function campaignConversionRate(converted: number, recipients: number): number | null {
+  return recipients > 0 ? converted / recipients : null;
+}
+
 /** Average Customer Lifetime Value (satang) across active spending members. */
 export function averageClvSatang(totalMemberRevenueSatang: number, payingMembers: number): number {
   return payingMembers > 0 ? Math.round(totalMemberRevenueSatang / payingMembers) : 0;

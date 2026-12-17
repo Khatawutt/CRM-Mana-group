@@ -7,12 +7,13 @@ import { can } from "@/lib/permissions";
 import { getCustomer } from "@/lib/customers";
 import { displayPhone, formatBaht, formatDate, formatDateTime, fullName, maskPhone } from "@/lib/format";
 import { SegmentChip, TierChip } from "@/components/chips";
-import { setMarketingConsentAction } from "../actions";
-import { AdjustPointsForm, RecordVisitForm, RequestAdjustPointsForm } from "./forms";
+import { removeCustomerTagAction, setMarketingConsentAction } from "../actions";
+import { AddNoteForm, AddTagForm, AdjustPointsForm, RecordVisitForm, RequestAdjustPointsForm } from "./forms";
 import { RedeemForm } from "../../redeem/forms";
 import { rewardOptions } from "@/lib/redemption";
 
 const ENTRY_LABEL: Record<string, string> = { earn: "ได้รับ", redeem: "แลก", adjust: "ปรับ", expire: "หมดอายุ", reverse: "คืน" };
+const RES_STATUS: Record<string, string> = { pending: "รอยืนยัน", confirmed: "ยืนยันแล้ว", seated: "เข้าใช้บริการ", completed: "เสร็จสิ้น", cancelled: "ยกเลิก", no_show: "ไม่มาตามนัด" };
 
 export default async function CustomerPage({ params, searchParams }: PageProps<"/customers/[id]">) {
   const user = await requirePagePermission("customer.search");
@@ -40,6 +41,18 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             <TierChip code={membership?.tier.code ?? null} name={membership?.tier.name ?? null} />
             <SegmentChip segment={segment} />
             {c.isCorporate && <span className="chip bg-indigo-50 text-indigo-800">{c.companyName ?? "Corporate"}</span>}
+            {data.tags.map((t) => (
+              <span key={t.id} className="chip inline-flex items-center gap-1 bg-ivory text-emerald border border-line">
+                #{t.tag}
+                {can(user.role, "customer.edit") && (
+                  <form action={removeCustomerTagAction} className="inline">
+                    <input type="hidden" name="tagId" value={t.id} />
+                    <input type="hidden" name="customerId" value={c.id} />
+                    <button type="submit" title="ลบแท็ก" className="ml-0.5 text-muted hover:text-danger">×</button>
+                  </form>
+                )}
+              </span>
+            ))}
           </div>
         </div>
         {can(user.role, "customer.edit") && <Link href={`/customers/${c.id}/edit`} className="btn-ghost">แก้ไขข้อมูล</Link>}
@@ -118,6 +131,51 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               </tbody>
             </table>
           </section>
+
+          <section className="card overflow-x-auto p-0">
+            <h2 className="px-5 pt-5 pb-2 font-semibold">ประวัติการจองโต๊ะ</h2>
+            <table className="w-full min-w-[480px]">
+              <thead><tr><th className="th">วันเวลาที่จอง</th><th className="th">สาขา</th><th className="th text-right">จำนวน</th><th className="th">สถานะ</th><th className="th">หมายเหตุ</th></tr></thead>
+              <tbody>
+                {data.reservations.map((r) => (
+                  <tr key={r.id}>
+                    <td className="td text-xs">{formatDateTime(r.reservedFor)}</td>
+                    <td className="td">{bName(r.branchId).replace("MANA ", "")}</td>
+                    <td className="td text-right">{r.partySize} ท่าน</td>
+                    <td className="td text-xs">{RES_STATUS[r.status] ?? r.status}</td>
+                    <td className="td text-xs text-muted">{r.note ?? "—"}</td>
+                  </tr>
+                ))}
+                {data.reservations.length === 0 && <tr><td colSpan={5} className="td py-6 text-center text-muted">ยังไม่มีประวัติการจองโต๊ะ</td></tr>}
+              </tbody>
+            </table>
+          </section>
+
+          {full && (
+            <section className="card space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold">แท็กและบันทึกของทีม (Customer Tags &amp; Notes)</h2>
+                <span className="text-xs text-muted">จำกัดสิทธิ์เฉพาะ Owner / BOM / Supervisor</span>
+              </div>
+              {can(user.role, "customer.edit") && (
+                <div className="space-y-3 border-b border-line pb-4">
+                  <AddTagForm customerId={c.id} />
+                  <AddNoteForm customerId={c.id} />
+                </div>
+              )}
+              <ul className="space-y-2.5 text-sm">
+                {data.notes.map((n) => (
+                  <li key={n.id} className="rounded-lg border border-line bg-ivory/60 px-3.5 py-2.5">
+                    <p className="whitespace-pre-wrap text-charcoal">{n.note}</p>
+                    <p className="mt-1 text-[11px] text-muted">
+                      {n.authorName ?? "ทีมงาน"} · {formatDateTime(n.createdAt)}
+                    </p>
+                  </li>
+                ))}
+                {data.notes.length === 0 && <li className="text-xs text-muted">ยังไม่มีบันทึกสำหรับลูกค้าท่านนี้</li>}
+              </ul>
+            </section>
+          )}
         </div>
 
         <div className="space-y-6">

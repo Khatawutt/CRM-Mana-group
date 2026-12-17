@@ -9,6 +9,8 @@ import {
   branches,
   customers,
   customerConsents,
+  customerNotes,
+  customerTags,
   memberships,
   membershipTiers,
   pointAdjustmentRequests,
@@ -307,4 +309,66 @@ export async function requestAdjustPointsAction(_prev: FormState, fd: FormData):
   revalidatePath(`/customers/${customerId}`);
   revalidatePath("/membership/approvals");
   return { ok: `ส่งคำขอปรับแต้ม ${points > 0 ? "+" : ""}${points} ให้ BOM อนุมัติแล้ว` };
+}
+
+const tagSchema = z.object({
+  customerId: z.coerce.number().int().positive(),
+  tag: z.string().trim().min(1, "กรุณากรอกชื่อแท็ก").max(40, "แท็กยาวไม่เกิน 40 ตัวอักษร"),
+});
+
+export async function addCustomerTagAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  let user: CurrentUser;
+  try {
+    user = await requirePermission("customer.edit");
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  const parsed = tagSchema.safeParse({ customerId: fd.get("customerId"), tag: fd.get("tag") });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { customerId, tag } = parsed.data;
+  try {
+    await db.insert(customerTags).values({ customerId, tag, createdById: user.id });
+  } catch (e) {
+    if (isUniqueViolation(e)) return { error: `มีแท็ก "${tag}" อยู่แล้ว` };
+    throw e;
+  }
+  await logAudit({ userId: user.id, action: "customer.tag.add", entity: "customer", entityId: customerId, details: { tag } });
+  revalidatePath(`/customers/${customerId}`);
+  return { ok: `เพิ่มแท็ก "${tag}" แล้ว` };
+}
+
+export async function removeCustomerTagAction(fd: FormData) {
+  const user = await requirePermission("customer.edit");
+  const tagId = Number(fd.get("tagId"));
+  const customerId = Number(fd.get("customerId"));
+  if (!tagId || !customerId) throw new ForbiddenError("ข้อมูลไม่ครบ");
+  const [deleted] = await db
+    .delete(customerTags)
+    .where(and(eq(customerTags.id, tagId), eq(customerTags.customerId, customerId)))
+    .returning({ tag: customerTags.tag });
+  if (deleted) {
+    await logAudit({ userId: user.id, action: "customer.tag.remove", entity: "customer", entityId: customerId, details: { tag: deleted.tag } });
+  }
+  revalidatePath(`/customers/${customerId}`);
+}
+
+const noteSchema = z.object({
+  customerId: z.coerce.number().int().positive(),
+  note: z.string().trim().min(2, "กรุณากรอกบันทึกอย่างน้อย 2 ตัวอักษร").max(500, "บันทึกยาวไม่เกิน 500 ตัวอักษร"),
+});
+
+export async function addCustomerNoteAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  let user: CurrentUser;
+  try {
+    user = await requirePermission("customer.edit");
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  const parsed = noteSchema.safeParse({ customerId: fd.get("customerId"), note: fd.get("note") });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { customerId, note } = parsed.data;
+  await db.insert(customerNotes).values({ customerId, note, createdById: user.id });
+  await logAudit({ userId: user.id, action: "customer.note.add", entity: "customer", entityId: customerId, details: { length: note.length } });
+  revalidatePath(`/customers/${customerId}`);
+  return { ok: "บันทึกหมายเหตุลูกค้าแล้ว" };
 }

@@ -91,8 +91,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       </div>
 
       {/* CRM-10 Customer Intelligence Strip */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-5">
         <Kpi label="Avg Customer CLV" value={formatBaht(d.intelligence.avgClvSatang)} hint="มูลค่าสะสมเฉลี่ยต่อสมาชิกที่ใช้จ่าย" />
+        <Kpi label="Campaign Conversion" value={formatPercent(d.intelligence.campaignConversion)} hint={`ตอบรับ ${d.intelligence.campaignConverted}/${d.intelligence.campaignRecipients} ราย`} />
         <Kpi label="Coupon Redemption Rate" value={formatPercent(d.intelligence.redemptionRate)} hint={`ใช้แล้ว ${d.campaigns.used}/${d.campaigns.issued} ใบ`} />
         <Kpi label="Catering Win Rate" value={formatPercent(d.intelligence.cateringWinRate)} hint="อัตราปิดการขายงานจัดเลี้ยง" />
         <Kpi
@@ -141,7 +142,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                 </p>
               </>
             ) : (
-              <p className="text-sm text-muted">พร้อมคำนวณอัตโนมัติเมื่อเริ่มส่งบิล Walk-in ผ่าน POS API (`/api/v1/pos/transactions`)</p>
+              <p className="text-sm text-muted">พร้อมคำนวณอัตโนมัติเมื่อเริ่มส่งบิล Walk-in ผ่าน POS API (<code className="font-mono text-xs">/api/v1/transactions</code>)</p>
             )}
           </div>
         </section>

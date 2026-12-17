@@ -1,20 +1,13 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { branches, EVENT_TYPES, eventLeads } from "@/db/schema";
+import { verifyApiKey } from "@/lib/api-auth";
 import { findByPhone } from "@/lib/customers";
 import { isValidThaiMobile, normalizePhone, toSatang } from "@/lib/format";
 import { logAudit } from "@/lib/audit";
-
-function verifyApiKey(provided: string | null) {
-  const expected = process.env.POS_API_KEY;
-  if (!expected || !provided) return false;
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
+import { logIntegrationEvent } from "@/lib/integration-events";
 
 const schema = z.object({
   title: z.string().trim().min(2).max(150),
@@ -74,6 +67,13 @@ export async function POST(request: Request) {
     entityId: created.id,
     branchId,
     details: { title: parsed.data.title, customerId: member?.id ?? null },
+  });
+  await logIntegrationEvent({
+    source: "catering",
+    eventType: "event_lead.create",
+    externalId: String(created.id),
+    status: "processed",
+    summary: `${parsed.data.title} (${parsed.data.contactName})`,
   });
 
   return NextResponse.json({ ok: true, eventLeadId: created.id, memberMatched: Boolean(member) });

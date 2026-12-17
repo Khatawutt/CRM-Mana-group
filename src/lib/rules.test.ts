@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { MANA_REWARDS, MANA_TIERS, bangkokToday, canReverseRedemption, pickTier, pointsForBill, redeemBlocker, reviewTier } from "./membership";
 import { segmentOf } from "./segments";
@@ -6,7 +7,8 @@ import { isValidThaiMobile, maskPhone, normalizePhone } from "./format";
 import { couponBlocker, generateCouponCode } from "./campaigns";
 import { escapeCsvCell, toCsv } from "./csv";
 import { parsePosTransaction } from "./pos";
-import { averageClvSatang, cateringWinRate, redemptionRate } from "./spec-modules";
+import { averageClvSatang, campaignConversionRate, cateringWinRate, redemptionRate } from "./spec-modules";
+import { verifyApiKey, verifyLineSignature } from "./api-auth";
 
 const tiers = MANA_TIERS.map((t, i) => ({ ...t, id: i + 1 }));
 const now = new Date("2026-12-14T12:00:00Z");
@@ -182,11 +184,27 @@ describe("phase 2 & 3 rules", () => {
     expect(cateringWinRate(0, 0)).toBeNull();
     expect(redemptionRate(2, 10)).toBe(0.2);
     expect(redemptionRate(0, 0)).toBeNull();
+    expect(campaignConversionRate(3, 8)).toBe(0.375);
+    expect(campaignConversionRate(0, 0)).toBeNull();
     expect(averageClvSatang(1_000_000, 4)).toBe(250_000);
     expect(can("staff", "reservations.manage")).toBe(true);
     expect(can("staff", "catering.manage")).toBe(false);
     expect(can("supervisor", "feedback.manage")).toBe(true);
     expect(can("bom", "automation.manage")).toBe(true);
     expect(can("supervisor", "automation.manage")).toBe(false);
+  });
+
+  it("verifies API keys and LINE webhook HMAC-SHA256 signatures in constant time", () => {
+    expect(verifyApiKey("secret-123", "secret-123")).toBe(true);
+    expect(verifyApiKey("secret-124", "secret-123")).toBe(false);
+    expect(verifyApiKey(null, "secret-123")).toBe(false);
+    expect(verifyApiKey("secret-123", "")).toBe(false);
+
+    const body = JSON.stringify({ events: [{ type: "follow" }] });
+    const secret = "line-channel-secret-demo";
+    const validSig = createHmac("sha256", secret).update(body).digest("base64");
+    expect(verifyLineSignature(body, validSig, secret)).toBe(true);
+    expect(verifyLineSignature(body, "invalid-sig", secret)).toBe(false);
+    expect(verifyLineSignature(body, null, secret)).toBe(false);
   });
 });

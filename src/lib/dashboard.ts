@@ -3,7 +3,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { listCustomers } from "@/lib/customers";
 import { SEGMENTS, type SegmentKey } from "@/lib/segments";
-import { averageClvSatang, cateringWinRate, redemptionRate } from "@/lib/spec-modules";
+import { averageClvSatang, campaignConversionRate, cateringWinRate, redemptionRate } from "@/lib/spec-modules";
 
 async function rows<T>(q: SQL): Promise<T[]> {
   const r = (await db.execute(q)) as unknown as { rows?: T[] } | T[];
@@ -88,11 +88,22 @@ export async function getDashboard(opts: { branchId: number | null; period: Peri
     scoped.reduce<Record<string, number>>((acc, c) => ((acc[c.tierName ?? "—"] = (acc[c.tierName ?? "—"] ?? 0) + 1), acc), {}),
   );
 
-  const [campStats] = await rows<{ active_campaigns: number; coupons_issued: number; coupons_used: number }>(sql`
+  const [campStats] = await rows<{
+    active_campaigns: number;
+    coupons_issued: number;
+    coupons_used: number;
+    campaign_recipients: number;
+    campaign_converted: number;
+  }>(sql`
     select
       (select count(*) from campaigns where active = true)::int as active_campaigns,
       (select count(*) from coupons)::int as coupons_issued,
-      (select count(*) from coupons where status = 'used')::int as coupons_used`);
+      (select count(*) from coupons where status = 'used')::int as coupons_used,
+      (select count(distinct customer_id) from coupons)::int as campaign_recipients,
+      (select count(distinct cp.customer_id) from coupons cp
+        where cp.status = 'used' or exists (
+          select 1 from transactions t where t.customer_id = cp.customer_id and t.occurred_at >= cp.issued_at
+        ))::int as campaign_converted`);
 
   const [intelStats] = await rows<{ won: number; lost: number; avg_rating: string | null; fb_count: number; total_lifetime_rev: string; paying_members: number }>(sql`
     select
@@ -133,6 +144,9 @@ export async function getDashboard(opts: { branchId: number | null; period: Peri
     intelligence: {
       avgClvSatang: averageClvSatang(Number(intelStats?.total_lifetime_rev ?? 0), intelStats?.paying_members ?? 0),
       redemptionRate: redemptionRate(couponsUsed, couponsIssued),
+      campaignConversion: campaignConversionRate(campStats?.campaign_converted ?? 0, campStats?.campaign_recipients ?? 0),
+      campaignRecipients: campStats?.campaign_recipients ?? 0,
+      campaignConverted: campStats?.campaign_converted ?? 0,
       cateringWinRate: cateringWinRate(intelStats?.won ?? 0, intelStats?.lost ?? 0),
       avgRating: intelStats?.avg_rating ? Number(intelStats.avg_rating) : null,
       feedbackCount: intelStats?.fb_count ?? 0,

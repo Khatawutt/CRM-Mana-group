@@ -229,7 +229,9 @@ async function main() {
           campaignId: idx < 4 ? welcomeCamp.id : vipCamp.id,
           customerId: c.id,
           code: `${idx < 4 ? "WELCOME" : "SAGEVIP"}-${String(c.id).padStart(5, "0")}`,
-          status: "active" as const,
+          status: (idx === 0 || idx === 4 ? "used" : "active") as "used" | "active",
+          usedAt: idx === 0 || idx === 4 ? new Date(now.getTime() - 2 * DAY) : null,
+          usedBranchId: idx === 0 ? garden.id : idx === 4 ? ratcha.id : null,
           expiresAt: "2026-12-31",
         })),
       )
@@ -346,6 +348,54 @@ async function main() {
       .insert(s.automationRules)
       .values(DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r, enabled: false })))
       .onConflictDoNothing();
+
+    // Seed Customer Tags, Notes, and Integration Events (Spec v1.0 Governance & Customer Profile)
+    await db
+      .insert(s.customerTags)
+      .values([
+        { customerId: sampleCusts[0].id, tag: "VIP Family", createdById: bom.id },
+        { customerId: sampleCusts[0].id, tag: "Garden Zone", createdById: sup.id },
+        { customerId: sampleCusts[1].id, tag: "Birthday Month", createdById: bom.id },
+        { customerId: sampleCusts[2].id, tag: "Corporate Lead", createdById: bom.id },
+      ])
+      .onConflictDoNothing();
+
+    await db.insert(s.customerNotes).values([
+      {
+        customerId: sampleCusts[0].id,
+        note: "ลูกค้าประจำวันอาทิตย์ ชอบโต๊ะโซนสวนใกล้ต้นไม้ใหญ่ เสิร์ฟน้ำอุ่นก่อนอาหาร",
+        createdById: sup.id,
+      },
+      {
+        customerId: sampleCusts[1].id,
+        note: "สอบถามแพ็กเกจจัดเลี้ยงวันเกิดสำหรับ 10 ท่านไว้เมื่อเดือนก่อน",
+        createdById: bom.id,
+      },
+    ]);
+
+    await db.insert(s.integrationEvents).values([
+      {
+        source: "pos",
+        eventType: "transaction.ingest",
+        externalId: "GARDEN:DEMO-POS-1001",
+        status: "processed",
+        summary: "POS bill DEMO-POS-1001 (1,850 THB) · +74 pts",
+      },
+      {
+        source: "reservation",
+        eventType: "reservation.create",
+        externalId: "RES-DEMO-01",
+        status: "processed",
+        summary: "คุณสมชาย ใจดี · 4 ท่าน @ GARDEN",
+      },
+      {
+        source: "line",
+        eventType: "line.follow",
+        externalId: "demo-webhook-001",
+        status: "mock",
+        summary: "LINE follow event received (Dev Mock: no outbound reply)",
+      },
+    ]);
   }
 
   await db.insert(s.auditLogs).values({

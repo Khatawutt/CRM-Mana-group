@@ -5,10 +5,14 @@ import { QueryBuilder } from "drizzle-orm/pg-core";
 import {
   customers,
   customerConsents,
+  customerNotes,
+  customerTags,
   memberships,
   membershipTiers,
   pointsLedger,
+  reservations,
   transactions,
+  users,
 } from "@/db/schema";
 import { segmentOf } from "@/lib/segments";
 import { normalizePhone } from "@/lib/format";
@@ -124,6 +128,31 @@ export async function getCustomer(id: number) {
     .orderBy(desc(pointsLedger.createdAt), desc(pointsLedger.id))
     .limit(50);
   const consents = await currentConsents(id);
+  const [tags, notes, memberReservations] = await Promise.all([
+    db
+      .select({ id: customerTags.id, tag: customerTags.tag, createdAt: customerTags.createdAt })
+      .from(customerTags)
+      .where(eq(customerTags.customerId, id))
+      .orderBy(customerTags.tag),
+    db
+      .select({
+        id: customerNotes.id,
+        note: customerNotes.note,
+        createdAt: customerNotes.createdAt,
+        authorName: users.name,
+      })
+      .from(customerNotes)
+      .leftJoin(users, eq(users.id, customerNotes.createdById))
+      .where(eq(customerNotes.customerId, id))
+      .orderBy(desc(customerNotes.createdAt), desc(customerNotes.id))
+      .limit(30),
+    db
+      .select()
+      .from(reservations)
+      .where(eq(reservations.customerId, id))
+      .orderBy(desc(reservations.reservedFor))
+      .limit(20),
+  ]);
 
   const visits = n(stats?.visits);
   const s = {
@@ -136,7 +165,18 @@ export async function getCustomer(id: number) {
     points: n(pts?.balance),
   };
   const segment = segmentOf({ ...s, tierRank: m?.tier.rank ?? 1, isCorporate: c.isCorporate });
-  return { customer: c, membership: m ?? null, stats: s, segment, transactions: txs, ledger, consents };
+  return {
+    customer: c,
+    membership: m ?? null,
+    stats: s,
+    segment,
+    transactions: txs,
+    ledger,
+    consents,
+    tags,
+    notes,
+    reservations: memberReservations,
+  };
 }
 
 /** Latest consent state per type. */

@@ -1,20 +1,13 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { and, eq, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { branches, customers, memberships, membershipTiers, pointsLedger, transactions } from "@/db/schema";
+import { verifyApiKey } from "@/lib/api-auth";
 import { parsePosTransaction } from "@/lib/pos";
 import { pickTier, pointsForBill, TIER_WINDOW_DAYS } from "@/lib/membership";
 import { toSatang } from "@/lib/format";
 import { logAudit } from "@/lib/audit";
-
-function verifyApiKey(provided: string | null) {
-  const expected = process.env.POS_API_KEY;
-  if (!expected || !provided) return false;
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
+import { logIntegrationEvent } from "@/lib/integration-events";
 
 export async function POST(request: Request) {
   if (!verifyApiKey(request.headers.get("x-api-key"))) {
@@ -118,6 +111,15 @@ export async function POST(request: Request) {
         details: { billNo: v.billNo, customerId, amount: v.netAmountBaht, points: result.points, upgradedTo: result.upgradedTo },
       });
     }
+    await logIntegrationEvent({
+      source: "pos",
+      eventType: "transaction.ingest",
+      externalId: `${branch.code}:${v.billNo}`,
+      status: result.duplicate ? "duplicate" : "processed",
+      summary: result.duplicate
+        ? `Duplicate POS bill ${v.billNo} ignored`
+        : `POS bill ${v.billNo} (${v.netAmountBaht} THB)${result.points > 0 ? ` · +${result.points} pts` : ""}`,
+    });
 
     return NextResponse.json({
       ok: true,

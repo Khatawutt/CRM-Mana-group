@@ -78,6 +78,31 @@ export const customerConsents = pgTable("customer_consents", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Customer tags & staff notes (Spec v1.0 Database Specification)
+export const customerTags = pgTable(
+  "customer_tags",
+  {
+    id: serial("id").primaryKey(),
+    customerId: integer("customer_id").notNull().references(() => customers.id),
+    tag: text("tag").notNull(),
+    createdById: integer("created_by_id").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("customer_tags_customer_tag_uq").on(t.customerId, t.tag)],
+);
+
+export const customerNotes = pgTable(
+  "customer_notes",
+  {
+    id: serial("id").primaryKey(),
+    customerId: integer("customer_id").notNull().references(() => customers.id),
+    note: text("note").notNull(),
+    createdById: integer("created_by_id").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("customer_notes_customer_idx").on(t.customerId, t.createdAt)],
+);
+
 // ── Membership ──────────────────────────────────────────────────
 // Tier values are configurable by BOM. Defaults follow the current MANA Membership poster.
 export const membershipTiers = pgTable("membership_tiers", {
@@ -349,4 +374,25 @@ export const auditLogs = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("audit_created_idx").on(t.createdAt)],
+);
+
+export const INTEGRATION_SOURCES = ["pos", "line", "reservation", "catering", "api"] as const;
+export type IntegrationSource = (typeof INTEGRATION_SOURCES)[number];
+
+export const INTEGRATION_STATUSES = ["processed", "duplicate", "rejected", "mock"] as const;
+export type IntegrationStatus = (typeof INTEGRATION_STATUSES)[number];
+
+export const integrationEvents = pgTable(
+  "integration_events",
+  {
+    id: serial("id").primaryKey(),
+    source: text("source", { enum: INTEGRATION_SOURCES }).notNull(),
+    eventType: text("event_type").notNull(),
+    externalId: text("external_id"),
+    status: text("status", { enum: INTEGRATION_STATUSES }).notNull().default("processed"),
+    summary: text("summary"),
+    payload: jsonb("payload"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("integration_events_source_idx").on(t.source, t.createdAt)],
 );
