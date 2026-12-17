@@ -67,6 +67,20 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         </div>
       </header>
 
+      {can(user.role, "campaigns.manage") && (
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-emerald via-[#1b4638] to-sage px-5 py-4 text-ivory shadow-sm">
+          <div>
+            <p className="text-[11px] font-medium tracking-[0.25em] text-champagne uppercase">MANA Lifestyle Club · Campaigns</p>
+            <p className="mt-0.5 text-sm font-medium sm:text-base">
+              แคมเปญที่เปิดใช้งาน {formatNumber(d.campaigns.active)} รายการ · แจกคูปองแล้ว {formatNumber(d.campaigns.issued)} ใบ · ใช้สิทธิ์แล้ว {formatNumber(d.campaigns.used)} ใบ
+            </p>
+          </div>
+          <Link href="/campaigns" className="btn-accent rounded-full px-5">
+            จัดการแคมเปญ &amp; คูปอง →
+          </Link>
+        </section>
+      )}
+
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
         <Kpi label="Total Members" value={formatNumber(d.totalMembers)} hint={branchId ? "สมัครที่สาขานี้" : "ทั้งสองสาขา"} />
         <Kpi label="New Customers" value={formatNumber(d.newCustomers)} hint="สมัครใหม่ในช่วงเวลา" />
@@ -80,13 +94,19 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <section className="card lg:col-span-2">
           <h2 className="mb-4 font-semibold">ยอดจากสมาชิกรายเดือน (6 เดือน)</h2>
           <div className="flex h-48 items-end gap-3">
-            {d.monthly.map((m) => {
+            {d.monthly.map((m, idx) => {
               const [, mm] = m.month.split("-");
+              const isLatest = idx === d.monthly.length - 1;
               return (
-                <div key={m.month} className="flex flex-1 flex-col items-center gap-1">
-                  <span className="text-[11px] text-muted">฿{Math.round(m.revenue / 100_000).toLocaleString()}k</span>
-                  <div className="w-full rounded-t bg-emerald" style={{ height: `${(m.revenue / maxMonth) * 140}px` }} />
-                  <span className="text-xs">{TH_MONTH[Number(mm) - 1]}</span>
+                <div key={m.month} className="flex flex-1 flex-col items-center gap-1.5">
+                  <span className={`text-[11px] ${isLatest ? "font-semibold text-terracotta-700" : "text-muted"}`}>
+                    ฿{Math.round(m.revenue / 100_000).toLocaleString()}k
+                  </span>
+                  <div
+                    className={`w-full rounded-t-full transition-all ${isLatest ? "bg-gradient-to-t from-terracotta to-[#eb9373]" : "bg-gradient-to-t from-emerald to-sage"}`}
+                    style={{ height: `${Math.max(8, (m.revenue / maxMonth) * 140)}px` }}
+                  />
+                  <span className={`text-xs ${isLatest ? "font-semibold text-charcoal" : ""}`}>{TH_MONTH[Number(mm) - 1]}</span>
                 </div>
               );
             })}

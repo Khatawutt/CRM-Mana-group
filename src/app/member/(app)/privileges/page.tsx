@@ -81,8 +81,8 @@ export default async function PrivilegesPage() {
         {menu.map((r) => {
           const ok = pts >= r.pointsCost;
           return (
-            <li key={r.id} className={`flex items-center gap-4 rounded-2xl border bg-white p-4 ${ok ? "border-champagne-700" : "border-line"}`}>
-              <div className={`flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-full ${ok ? "bg-champagne-700 text-white" : "bg-ivory text-muted"}`}>
+            <li key={r.id} className={`flex items-center gap-4 rounded-2xl border bg-white p-4 shadow-xs transition ${ok ? "border-terracotta/50" : "border-line"}`}>
+              <div className={`flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-full ${ok ? "bg-gradient-to-br from-terracotta to-terracotta-700 text-white shadow-sm" : "bg-ivory text-muted"}`}>
                 <span className="text-[10px] leading-none">เหลือเพียง</span>
                 <span className="font-display text-2xl leading-none">{r.memberPriceSatang / 100}.-</span>
               </div>
@@ -91,7 +91,7 @@ export default async function PrivilegesPage() {
                 <p className="font-medium leading-tight">{r.name}</p>
                 {r.normalPriceSatang && <p className="text-xs text-muted">จากราคาปกติ {formatBaht(r.normalPriceSatang)}</p>}
               </div>
-              <span className={`chip shrink-0 ${ok ? "bg-success/10 text-success" : "bg-ivory text-muted"}`}>
+              <span className={`chip shrink-0 ${ok ? "bg-terracotta-100 text-terracotta-700" : "bg-ivory text-muted"}`}>
                 {ok ? "แลกได้" : `ขาด ${r.pointsCost - pts}`}
               </span>
             </li>

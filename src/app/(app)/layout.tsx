@@ -23,7 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="min-h-screen lg:flex">
-      <aside className="bg-emerald text-ivory lg:fixed lg:inset-y-0 lg:w-60">
+      <aside className="bg-gradient-to-b from-emerald via-[#15392f] to-[#1c4639] text-ivory lg:fixed lg:inset-y-0 lg:w-60">
         <div className="flex items-center justify-between px-5 py-4 lg:block lg:py-7">
           <div>
             <p className="font-display text-2xl leading-none tracking-[0.3em]">MANA</p>

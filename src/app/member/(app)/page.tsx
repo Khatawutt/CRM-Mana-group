@@ -50,13 +50,55 @@ export default async function MemberHome({ searchParams }: PageProps<"/member">)
         </div>
       </section>
 
+      {/* Active Coupons Banner (Lifestyle Club highlight) */}
+      {d.activeCoupons.length > 0 && (
+        <Link
+          href="/member/privileges"
+          className="mt-4 block rounded-2xl border border-terracotta/30 bg-terracotta-100 px-5 py-4 text-charcoal transition hover:border-terracotta"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-semibold tracking-wider text-terracotta-700 uppercase">
+                คูปองพิเศษของคุณ ({d.activeCoupons.length} ใบ)
+              </p>
+              <p className="mt-0.5 text-sm font-semibold">{d.activeCoupons[0].campaignName}</p>
+              <p className="text-xs text-muted">{d.activeCoupons[0].discountText}</p>
+            </div>
+            <span className="chip shrink-0 bg-terracotta text-white">ใช้สิทธิ์ →</span>
+          </div>
+        </Link>
+      )}
+
       {/* QR for staff */}
-      <section className="mt-4 rounded-2xl border border-line bg-white p-5 text-center">
+      <section className="mt-4 rounded-2xl border border-line bg-white p-5 text-center shadow-xs">
         <p className="text-sm font-medium">แสดง QR นี้ให้พนักงานเพื่อสะสมแต้ม</p>
         <div className="mx-auto mt-4 h-44 w-44" dangerouslySetInnerHTML={{ __html: qr }} />
         <p className="mt-3 font-mono text-sm tracking-[0.25em]">{me.code}</p>
         <p className="mt-1 text-[11px] text-muted">ใช้ได้ทั้ง MANA Garden และ MANA Ratchayothin</p>
       </section>
+
+      {/* Reward Goal Progress (Club-Luxury Gamified Hint) */}
+      {d.nextReward && (
+        <Link href="/member/privileges" className="mt-4 block rounded-2xl border border-line bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-emerald">
+              {d.affordableCount > 0
+                ? `แลกเมนูพิเศษได้แล้ว ${d.affordableCount} รายการ!`
+                : `อีก ${Math.max(0, d.nextReward.pointsCost - d.stats.points)} แต้ม แลก ${d.nextReward.name}`}
+            </span>
+            <span className="font-semibold text-terracotta-700">ดูเมนู →</span>
+          </div>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-ivory">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-sage to-terracotta"
+              style={{ width: `${Math.min(100, Math.round((d.stats.points / Math.max(1, d.nextReward.pointsCost)) * 100))}%` }}
+            />
+          </div>
+          <p className="mt-1.5 text-[11px] text-muted">
+            เป้าหมายถัดไป: {d.nextReward.name} ({d.nextReward.pointsCost} แต้ม · แลกซื้อ {formatBaht(d.nextReward.memberPriceSatang)})
+          </p>
+        </Link>
+      )}
 
       {d.keepTier && (
         <section className="mt-4 rounded-2xl border border-champagne bg-champagne-100 p-5 text-sm">

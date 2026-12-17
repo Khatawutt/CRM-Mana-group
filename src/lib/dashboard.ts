@@ -87,6 +87,12 @@ export async function getDashboard(opts: { branchId: number | null; period: Peri
     scoped.reduce<Record<string, number>>((acc, c) => ((acc[c.tierName ?? "—"] = (acc[c.tierName ?? "—"] ?? 0) + 1), acc), {}),
   );
 
+  const [campStats] = await rows<{ active_campaigns: number; coupons_issued: number; coupons_used: number }>(sql`
+    select
+      (select count(*) from campaigns where active = true)::int as active_campaigns,
+      (select count(*) from coupons)::int as coupons_issued,
+      (select count(*) from coupons where status = 'used')::int as coupons_used`);
+
   const revenue = Number(sales.revenue);
   const totalRevenue = Number(sales.total_revenue);
   return {
@@ -107,6 +113,11 @@ export async function getDashboard(opts: { branchId: number | null; period: Peri
     monthly: monthly.map((m) => ({ ...m, revenue: Number(m.revenue) })),
     segments,
     tiers,
+    campaigns: {
+      active: campStats?.active_campaigns ?? 0,
+      issued: campStats?.coupons_issued ?? 0,
+      used: campStats?.coupons_used ?? 0,
+    },
     atRisk: scoped
       .filter((c) => c.segment === "at_risk" && c.totalSatang > 0)
       .sort((a, b) => b.totalSatang - a.totalSatang)

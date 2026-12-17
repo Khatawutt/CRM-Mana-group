@@ -1,10 +1,12 @@
 import "server-only";
 import QRCode from "qrcode";
-import { asc } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { membershipTiers } from "@/db/schema";
+import { campaigns, coupons, membershipTiers, rewards } from "@/db/schema";
 import { getCustomer } from "@/lib/customers";
 import { getTierReview } from "@/lib/tier-review";
+import { bangkokToday } from "@/lib/membership";
+import { couponBlocker } from "@/lib/campaigns";
 
 export async function getMemberOverview(customerId: number) {
   const data = await getCustomer(customerId);
@@ -22,6 +24,28 @@ export async function getMemberOverview(customerId: number) {
   const keepTier = r && r.move === "same" && r.dropsTo
     ? { tier: r.target, dropsTo: r.dropsTo, gapSatang: r.keepGapSatang, by: review.horizon }
     : null;
+
+  const today = bangkokToday();
+  const activeCoupons = (
+    await db
+      .select({
+        id: coupons.id,
+        code: coupons.code,
+        status: coupons.status,
+        expiresAt: coupons.expiresAt,
+        campaignName: campaigns.name,
+        discountText: campaigns.discountText,
+      })
+      .from(coupons)
+      .innerJoin(campaigns, eq(campaigns.id, coupons.campaignId))
+      .where(and(eq(coupons.customerId, customerId), eq(coupons.status, "active")))
+      .orderBy(desc(coupons.createdAt))
+  ).filter((c) => !couponBlocker(c, today));
+
+  const activeRewards = await db.select().from(rewards).where(eq(rewards.active, true)).orderBy(asc(rewards.pointsCost));
+  const affordableCount = activeRewards.filter((rw) => data.stats.points >= rw.pointsCost).length;
+  const nextReward = activeRewards.find((rw) => rw.pointsCost > data.stats.points) ?? activeRewards[activeRewards.length - 1] ?? null;
+
   return {
     ...data,
     keepTier,
@@ -30,6 +54,9 @@ export async function getMemberOverview(customerId: number) {
     next,
     progress,
     toNextSatang: next ? Math.max(0, next.minSpendSatang - spend) : 0,
+    activeCoupons,
+    affordableCount,
+    nextReward,
   };
 }
 
