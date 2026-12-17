@@ -102,7 +102,7 @@ export async function getDashboard(opts: { branchId: number | null; period: Peri
       (select count(distinct customer_id) from coupons)::int as campaign_recipients,
       (select count(distinct cp.customer_id) from coupons cp
         where cp.status = 'used' or exists (
-          select 1 from transactions t where t.customer_id = cp.customer_id and t.occurred_at >= cp.issued_at
+          select 1 from transactions t where t.customer_id = cp.customer_id and t.occurred_at >= cp.created_at
         ))::int as campaign_converted`);
 
   const [intelStats] = await rows<{ won: number; lost: number; avg_rating: string | null; fb_count: number; total_lifetime_rev: string; paying_members: number }>(sql`
