@@ -18,9 +18,10 @@ npm run dev        # http://localhost:3000
 | อีเมล | บทบาท | ขอบเขต |
 |---|---|---|
 | owner@demo.local | Owner | ทุกสาขา |
-| bom@demo.local | BOM | ทุกสาขา |
+| bom@demo.local | Brand & Operation Manager | ทุกสาขา |
 | sup.garden@demo.local | Supervisor | MANA Garden |
 | staff.garden@demo.local | Staff | MANA Garden |
+| sup.ratcha@demo.local | Supervisor | MANA Ratchayothin |
 | staff.ratcha@demo.local | Staff | MANA Ratchayothin |
 
 ## สิ่งที่มีในระบบ (Spec v1.0 — CRM-01 ถึง CRM-11 ครบทุกโมดูล)

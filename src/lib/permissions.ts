@@ -35,7 +35,7 @@ export function can(role: Role, perm: Permission) {
 
 export const ROLE_LABEL: Record<Role, string> = {
   owner: "Owner",
-  bom: "BOM",
+  bom: "Brand & Operation Manager",
   supervisor: "Supervisor",
   staff: "Staff",
 };

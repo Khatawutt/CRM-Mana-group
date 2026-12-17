@@ -63,9 +63,10 @@ async function main() {
       .insert(s.users)
       .values([
         { email: "owner@demo.local", name: "Demo Owner", role: "owner", passwordHash: hash },
-        { email: "bom@demo.local", name: "Demo BOM", role: "bom", passwordHash: hash },
+        { email: "bom@demo.local", name: "Demo Brand & Operation Manager", role: "bom", passwordHash: hash },
         { email: "sup.garden@demo.local", name: "Demo Supervisor Garden", role: "supervisor", branchId: garden.id, passwordHash: hash },
         { email: "staff.garden@demo.local", name: "Demo Staff Garden", role: "staff", branchId: garden.id, passwordHash: hash },
+        { email: "sup.ratcha@demo.local", name: "Demo Supervisor Ratchayothin", role: "supervisor", branchId: ratcha.id, passwordHash: hash },
         { email: "staff.ratcha@demo.local", name: "Demo Staff Ratchayothin", role: "staff", branchId: ratcha.id, passwordHash: hash },
       ])
       .returning();
