@@ -1,0 +1,96 @@
+"use client";
+
+import { useActionState } from "react";
+import { redeemRewardAction, reverseRedemptionAction, type RedeemState } from "./actions";
+
+export type RewardOption = {
+  id: number;
+  code: string;
+  name: string;
+  pointsCost: number;
+  memberPrice: string;
+  normalPrice: string | null;
+  blocker: string | null;
+};
+
+function Msg({ state }: { state: RedeemState }) {
+  if (!state) return null;
+  if (state.error) return <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{state.error}</p>;
+  if (state.ok) return <p className="rounded-lg bg-success/10 px-3 py-2 text-sm text-success">✓ {state.ok}</p>;
+  return null;
+}
+
+/** One button per poster reward. The confirm step guards against a mis-tap at a busy counter. */
+export function RedeemForm({
+  customerId,
+  rewards,
+  branches,
+  lockedBranchId,
+}: {
+  customerId: number;
+  rewards: RewardOption[];
+  branches: { id: number; name: string }[];
+  lockedBranchId: number | null;
+}) {
+  const [state, action, pending] = useActionState(redeemRewardAction, null);
+  return (
+    <form
+      action={action}
+      className="space-y-3"
+      onSubmit={(e) => {
+        const btn = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+        if (btn && !window.confirm(`ยืนยันแลก ${btn.dataset.name} ใช้ ${btn.dataset.cost} แต้ม?`)) e.preventDefault();
+      }}
+    >
+      <input type="hidden" name="customerId" value={customerId} />
+      {lockedBranchId ? (
+        <input type="hidden" name="branchId" value={lockedBranchId} />
+      ) : (
+        <div>
+          <label className="label" htmlFor="redeemBranch">แลกที่สาขา</label>
+          <select id="redeemBranch" name="branchId" className="input">
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        </div>
+      )}
+      <Msg state={state} />
+      <ul className="space-y-2">
+        {rewards.map((r) => (
+          <li key={r.id} className="flex items-center justify-between gap-3 rounded-lg border border-line bg-white px-3 py-2">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">{r.name}</p>
+              <p className="text-xs text-muted">
+                {r.pointsCost} แต้ม · ราคาสมาชิก <strong className="text-charcoal">{r.memberPrice}</strong>
+                {r.normalPrice && <span className="line-through"> {r.normalPrice}</span>}
+              </p>
+              {r.blocker && <p className="text-xs text-danger">{r.blocker}</p>}
+            </div>
+            <button
+              name="rewardId"
+              value={r.id}
+              data-name={r.name}
+              data-cost={r.pointsCost}
+              disabled={pending || !!r.blocker}
+              className="btn-primary shrink-0 px-3 py-1.5"
+            >
+              แลก
+            </button>
+          </li>
+        ))}
+      </ul>
+    </form>
+  );
+}
+
+export function ReverseForm({ ledgerId }: { ledgerId: number }) {
+  const [state, action, pending] = useActionState(reverseRedemptionAction, null);
+  if (state?.ok) return <p className="text-xs text-success">✓ {state.ok}</p>;
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="ledgerId" value={ledgerId} />
+      <input name="reason" required minLength={5} placeholder="เหตุผลที่ยกเลิก" className="input w-40 py-1 text-xs" />
+      <button className="btn-ghost px-2 py-1 text-xs" disabled={pending}>ยกเลิก</button>
+      {state?.error && <span className="text-xs text-danger">{state.error}</span>}
+    </form>
+  );
+}

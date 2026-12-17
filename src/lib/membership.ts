@@ -81,3 +81,33 @@ export function reviewTier<T extends TierRule>(
     keepGapSatang: atRisk ? target.minSpendSatang - spendAtHorizonSatang : 0,
   };
 }
+
+// ── Point redemption at the counter (Phase 2) ───────────────────
+// A redemption spends points through a negative "redeem" ledger row. The customer
+// then pays the member price for the item at the POS (the CRM does not take payment).
+
+export type RedeemableReward = {
+  pointsCost: number;
+  active: boolean;
+  /** YYYY-MM-DD, inclusive. null = no end date. */
+  validUntil: string | null;
+};
+
+/** Why a reward cannot be redeemed now, or null when it can. `today` is YYYY-MM-DD (Bangkok). */
+export function redeemBlocker(reward: RedeemableReward, balance: number, today: string): string | null {
+  if (!reward.active) return "รายการนี้ปิดการแลกแล้ว";
+  if (reward.validUntil && today > reward.validUntil) return "รายการนี้หมดเขตแลกแล้ว";
+  if (reward.pointsCost <= 0) return "ตั้งค่าแต้มของรายการนี้ไม่ถูกต้อง";
+  if (balance < reward.pointsCost) return `แต้มไม่พอ (มี ${balance} ต้องใช้ ${reward.pointsCost} ขาดอีก ${reward.pointsCost - balance})`;
+  return null;
+}
+
+/** Today's date in Thailand as YYYY-MM-DD (promotion end dates are Thai calendar days). */
+export function bangkokToday(now = new Date()) {
+  return new Date(now.getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** A same-day redemption can be cancelled (wrong item / customer changed mind) by a supervisor or BOM. */
+export function canReverseRedemption(redeemedAt: Date, now = new Date()) {
+  return bangkokToday(redeemedAt) === bangkokToday(now);
+}

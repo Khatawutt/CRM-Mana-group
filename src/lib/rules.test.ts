@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MANA_TIERS, pickTier, pointsForBill, reviewTier } from "./membership";
+import { MANA_REWARDS, MANA_TIERS, bangkokToday, canReverseRedemption, pickTier, pointsForBill, redeemBlocker, reviewTier } from "./membership";
 import { segmentOf } from "./segments";
 import { can } from "./permissions";
 import { isValidThaiMobile, maskPhone, normalizePhone } from "./format";
@@ -89,5 +89,35 @@ describe("tier review", () => {
   });
   it("never warns about the entry tier", () => {
     expect(reviewTier(tiers, lav.id, 100_000, 0).dropsTo).toBeNull();
+  });
+});
+
+describe("redemption", () => {
+  const ice = { ...MANA_REWARDS[0], active: true }; // 100 pt, valid until 2026-12-31
+
+  it("allows redeeming with enough points before the promotion ends", () => {
+    expect(redeemBlocker(ice, 100, "2026-12-17")).toBeNull();
+    expect(redeemBlocker(ice, 450, "2026-12-31")).toBeNull(); // last day still valid
+  });
+
+  it("blocks when points are short, expired or inactive", () => {
+    expect(redeemBlocker(ice, 99, "2026-12-17")).toContain("ขาดอีก 1");
+    expect(redeemBlocker(ice, 500, "2027-01-01")).toContain("หมดเขต");
+    expect(redeemBlocker({ ...ice, active: false }, 500, "2026-12-17")).toContain("ปิด");
+    expect(redeemBlocker({ ...ice, validUntil: null }, 100, "2030-01-01")).toBeNull();
+  });
+
+  it("uses the Thai calendar day", () => {
+    expect(bangkokToday(new Date("2026-12-31T16:59:00Z"))).toBe("2026-12-31"); // 23:59 BKK
+    expect(bangkokToday(new Date("2026-12-31T17:00:00Z"))).toBe("2027-01-01"); // 00:00 BKK
+    expect(canReverseRedemption(new Date("2026-12-17T02:00:00Z"), new Date("2026-12-17T16:00:00Z"))).toBe(true);
+    expect(canReverseRedemption(new Date("2026-12-17T02:00:00Z"), new Date("2026-12-17T17:30:00Z"))).toBe(false);
+  });
+
+  it("lets every counter role redeem but only supervisor/BOM cancel", () => {
+    expect(can("staff", "points.redeem")).toBe(true);
+    expect(can("owner", "points.redeem")).toBe(false);
+    expect(can("staff", "points.reverseRedeem")).toBe(false);
+    expect(can("supervisor", "points.reverseRedeem")).toBe(true);
   });
 });

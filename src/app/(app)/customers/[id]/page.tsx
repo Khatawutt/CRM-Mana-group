@@ -9,6 +9,8 @@ import { displayPhone, formatBaht, formatDate, formatDateTime, fullName, maskPho
 import { SegmentChip, TierChip } from "@/components/chips";
 import { setMarketingConsentAction } from "../actions";
 import { AdjustPointsForm, RecordVisitForm } from "./forms";
+import { RedeemForm } from "../../redeem/forms";
+import { rewardOptions } from "@/lib/redemption";
 
 const ENTRY_LABEL: Record<string, string> = { earn: "ได้รับ", redeem: "แลก", adjust: "ปรับ", expire: "หมดอายุ", reverse: "คืน" };
 
@@ -23,6 +25,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   const bName = (bid: number | null) => branchList.find((b) => b.id === bid)?.name ?? "—";
   const full = can(user.role, "customer.viewFull");
   const marketingOn = consents.marketing?.granted ?? false;
+  const redeemOptions = can(user.role, "points.redeem") ? await rewardOptions(stats.points) : [];
 
   return (
     <div className="space-y-6">
@@ -122,6 +125,13 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             <section className="card">
               <h2 className="mb-3 font-semibold">บันทึกการใช้บริการ</h2>
               <RecordVisitForm customerId={c.id} branches={branchList} lockedBranchId={user.branchId} />
+            </section>
+          )}
+
+          {can(user.role, "points.redeem") && (
+            <section className="card">
+              <h2 className="mb-3 font-semibold">แลกแต้ม</h2>
+              <RedeemForm customerId={c.id} rewards={redeemOptions} branches={branchList} lockedBranchId={user.branchId} />
             </section>
           )}
 

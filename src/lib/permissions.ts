@@ -10,6 +10,8 @@ export const PERMISSIONS = {
   "customer.viewFull": ["owner", "bom", "supervisor"], // spending, full phone, notes
   "customer.edit": ["bom", "supervisor"],
   "visit.record": ["bom", "supervisor", "staff"],
+  "points.redeem": ["bom", "supervisor", "staff"], // redeem a poster reward at the counter
+  "points.reverseRedeem": ["bom", "supervisor"], // cancel a same-day redemption
   "points.adjust": ["bom"], // supervisor: needs approval (Phase 2)
   "settings.manage": ["bom"],
   "tier.review": ["owner", "bom"], // view the review; applying needs settings.manage
