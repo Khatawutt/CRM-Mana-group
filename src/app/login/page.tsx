@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
+import { isProductionMode } from "@/lib/app-mode";
 import { LoginForm } from "./login-form";
 
 export default async function LoginPage() {
@@ -16,18 +17,24 @@ export default async function LoginPage() {
           <p className="mb-5 text-xs text-muted">Customer Intelligence &amp; Privilege</p>
           <LoginForm />
         </div>
-        <div className="mt-6 rounded-xl border border-champagne/30 p-4 text-xs text-champagne-100">
-          <p className="mb-2 font-medium text-champagne">บัญชีทดลอง (Development) · รหัสผ่าน demo1234</p>
-          <ul className="space-y-0.5 font-mono text-[11px] opacity-90">
-            <li>owner@demo.local — Owner</li>
-            <li>bom@demo.local — Brand &amp; Operation Manager</li>
-            <li>sup.garden@demo.local — Supervisor Garden</li>
-            <li>staff.garden@demo.local — Staff Garden</li>
-            <li>sup.ratcha@demo.local — Supervisor Ratchayothin</li>
-            <li>staff.ratcha@demo.local — Staff Ratchayothin</li>
-          </ul>
-          <a href="/member/login" className="mt-3 inline-block text-champagne underline">ดูหน้าแอปสำหรับลูกค้า (Member App) →</a>
-        </div>
+        {isProductionMode ? (
+          <div className="mt-6 text-center text-xs text-champagne-100">
+            <a href="/member/login" className="text-champagne underline">เข้าสู่ระบบสำหรับสมาชิก (Member App) →</a>
+          </div>
+        ) : (
+          <div className="mt-6 rounded-xl border border-champagne/30 p-4 text-xs text-champagne-100">
+            <p className="mb-2 font-medium text-champagne">บัญชีทดลอง (Development) · รหัสผ่าน demo1234</p>
+            <ul className="space-y-0.5 font-mono text-[11px] opacity-90">
+              <li>owner@demo.local — Owner</li>
+              <li>bom@demo.local — Brand &amp; Operation Manager</li>
+              <li>sup.garden@demo.local — Supervisor Garden</li>
+              <li>staff.garden@demo.local — Staff Garden</li>
+              <li>sup.ratcha@demo.local — Supervisor Ratchayothin</li>
+              <li>staff.ratcha@demo.local — Staff Ratchayothin</li>
+            </ul>
+            <a href="/member/login" className="mt-3 inline-block text-champagne underline">ดูหน้าแอปสำหรับลูกค้า (Member App) →</a>
+          </div>
+        )}
       </div>
     </main>
   );

@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { branches } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { can, ROLE_LABEL } from "@/lib/permissions";
+import { isProductionMode } from "@/lib/app-mode";
 import { logoutAction } from "@/app/login/actions";
 import { NavLinks } from "./nav-links";
 
@@ -33,7 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <p className="font-display text-2xl leading-none tracking-[0.3em]">MANA</p>
             <p className="mt-1 text-[9px] tracking-[0.3em] text-champagne">CUSTOMER RELATIONSHIP</p>
           </div>
-          <span className="chip bg-champagne text-emerald lg:mt-4">DEV · DEMO DATA</span>
+          {!isProductionMode && <span className="chip bg-champagne text-emerald lg:mt-4">DEV · DEMO DATA</span>}
         </div>
         <NavLinks items={nav} />
         <div className="hidden border-t border-white/10 px-5 py-4 text-xs lg:absolute lg:inset-x-0 lg:bottom-0 lg:block">
@@ -57,7 +58,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
         <main className="mx-auto max-w-6xl px-4 py-6 lg:px-8 lg:py-8">{children}</main>
         <footer className="px-4 pb-6 text-center text-[11px] text-muted lg:px-8">
-          Development build · ข้อมูลทั้งหมดเป็นข้อมูลจำลอง · ไม่เชื่อมระบบจริงและไม่ส่งข้อความถึงลูกค้า
+          {isProductionMode
+            ? "MANA Group · Customer Intelligence & Privilege"
+            : "Development build · ข้อมูลทั้งหมดเป็นข้อมูลจำลอง · ไม่เชื่อมระบบจริงและไม่ส่งข้อความถึงลูกค้า"}
         </footer>
       </div>
     </div>

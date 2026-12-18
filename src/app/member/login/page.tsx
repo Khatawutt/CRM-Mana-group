@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getMember } from "@/lib/member-session";
+import { isProductionMode } from "@/lib/app-mode";
 import { MemberLoginForm } from "./login-form";
 
 export default async function MemberLoginPage() {
@@ -32,9 +33,11 @@ export default async function MemberLoginPage() {
         ยังไม่เป็นสมาชิก?{" "}
         <Link href="/member/register" className="font-medium text-champagne underline">สมัครสมาชิกฟรี</Link>
       </p>
-      <p className="mt-auto pt-10 text-center text-[11px] text-ivory/50">
-        เวอร์ชันจริงจะเข้าสู่ระบบผ่าน LINE (LIFF)
-      </p>
+      {!isProductionMode && (
+        <p className="mt-auto pt-10 text-center text-[11px] text-ivory/50">
+          เวอร์ชันจริงจะเข้าสู่ระบบผ่าน LINE (LIFF)
+        </p>
+      )}
     </main>
   );
 }
