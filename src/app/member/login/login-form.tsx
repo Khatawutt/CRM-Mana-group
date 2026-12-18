@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { isProductionMode } from "@/lib/app-mode";
 import { memberLoginAction } from "../actions";
 
 export function MemberLoginForm() {
@@ -30,7 +31,7 @@ export function MemberLoginForm() {
       )}
       {state?.error && <p className="text-sm text-danger">{state.error}</p>}
       <button className="btn-primary w-full py-3" disabled={pending}>
-        {pending ? "กำลังดำเนินการ…" : otpStep ? "ยืนยัน" : "ขอรหัส OTP"}
+        {pending ? "กำลังดำเนินการ…" : otpStep ? "ยืนยัน" : isProductionMode ? "เข้าสู่ระบบ" : "ขอรหัส OTP"}
       </button>
     </form>
   );

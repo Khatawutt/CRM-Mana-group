@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { isProductionMode } from "@/lib/app-mode";
 import { memberRegisterAction } from "../actions";
 
 export function RegisterForm({ branches, defaultBranchId, phone }: {
@@ -45,11 +46,13 @@ export function RegisterForm({ branches, defaultBranchId, phone }: {
         <input id="dietaryInfo" name="dietaryInfo" defaultValue={v("dietaryInfo")} placeholder="เช่น แพ้กุ้ง แพ้ถั่ว" className="input" />
         <p className="mt-1 text-[11px] text-muted">ใช้เพื่อความปลอดภัยในการเตรียมอาหารเท่านั้น</p>
       </div>
-      <div>
-        <label className="label" htmlFor="otp">รหัส OTP</label>
-        <input id="otp" name="otp" inputMode="numeric" maxLength={6} required className="input font-mono tracking-[0.4em]" />
-        <p className="mt-1 text-[11px] text-champagne-700">โหมดทดลอง: ไม่ส่ง SMS จริง ใช้รหัส 123456</p>
-      </div>
+      {!isProductionMode && (
+        <div>
+          <label className="label" htmlFor="otp">รหัส OTP</label>
+          <input id="otp" name="otp" inputMode="numeric" maxLength={6} required className="input font-mono tracking-[0.4em]" />
+          <p className="mt-1 text-[11px] text-champagne-700">โหมดทดลอง: ไม่ส่ง SMS จริง ใช้รหัส 123456</p>
+        </div>
+      )}
 
       <div className="space-y-3 rounded-xl border border-line bg-white p-4 text-sm">
         <label className="flex items-start gap-2">

@@ -10,6 +10,7 @@ import { logAudit } from "@/lib/audit";
 import { findByPhone } from "@/lib/customers";
 import { customerCode, isValidThaiMobile, normalizePhone } from "@/lib/format";
 import { clearMemberSession, DEV_OTP, requireMember, setMemberSession } from "@/lib/member-session";
+import { isProductionMode } from "@/lib/app-mode";
 
 export type MemberState = { error?: string; ok?: string; step?: "otp"; phone?: string; values?: Record<string, string> } | null;
 
@@ -23,8 +24,10 @@ export async function memberLoginAction(_prev: MemberState, fd: FormData): Promi
   const phone = normalizePhone(String(fd.get("phone") ?? ""));
   if (!isValidThaiMobile(phone)) return { error: "กรุณากรอกเบอร์โทรศัพท์ให้ถูกต้อง" };
   const otp = blank(fd.get("otp"));
-  if (!otp) return { step: "otp", phone }; // Development: no SMS is sent
-  if (otp !== DEV_OTP) return { step: "otp", phone, error: "รหัส OTP ไม่ถูกต้อง" };
+  if (!isProductionMode) {
+    if (!otp) return { step: "otp", phone }; // Development: no SMS is sent
+    if (otp !== DEV_OTP) return { step: "otp", phone, error: "รหัส OTP ไม่ถูกต้อง" };
+  }
 
   const member = await findByPhone(phone);
   if (!member) redirect(`/member/register?phone=${encodeURIComponent(phone)}`);
@@ -61,7 +64,7 @@ export async function memberRegisterAction(_prev: MemberState, fd: FormData): Pr
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message, values };
   if (fd.get("privacyAck") !== "on") return { error: "กรุณายอมรับนโยบายความเป็นส่วนตัวก่อนสมัคร", values };
-  if (fd.get("otp") !== DEV_OTP) return { error: "รหัส OTP ไม่ถูกต้อง", values };
+  if (!isProductionMode && fd.get("otp") !== DEV_OTP) return { error: "รหัส OTP ไม่ถูกต้อง", values };
 
   const [branch] = await db.select().from(branches).where(eq(branches.id, parsed.data.preferredBranchId));
   if (!branch) return { error: "กรุณาเลือกสาขา", values };
