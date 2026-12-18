@@ -44,7 +44,8 @@ npm run dev        # http://localhost:3000
 
 1. คัดลอก `.env.example` เป็น `.env.local` (หรือตั้งค่าใน Vercel Environment Variables)
 2. ตั้งค่า `DATABASE_URL` ชี้ไปยัง Neon / PostgreSQL จริง และตั้ง `AUTH_SECRET`
-3. รัน `npm run db:migrate` เพื่อสร้างตารางจาก `drizzle/`
+3. รัน `npm run db:bootstrap` เพื่อสร้างตารางจาก `drizzle/` พร้อมข้อมูลตั้งต้นจริง (สาขา, ระดับสมาชิก 3 ระดับ, เมนูแลกแต้ม, กฎ Automation 8 ข้อ และบัญชี Owner เริ่มต้นเมื่อตั้ง `BOOTSTRAP_ADMIN_EMAIL` + `BOOTSTRAP_ADMIN_PASSWORD` — ไม่มีข้อมูลลูกค้าจำลอง)
+   - ตรวจสอบการเชื่อมต่อฐานข้อมูลได้ที่ `GET /api/health`
 4. (ทางเลือก) ตั้งค่า `POS_API_KEY` สำหรับ `POST /api/v1/pos/transactions` และ `LINE_CHANNEL_ID` / `LINE_CHANNEL_SECRET` สำหรับ LINE Login / LIFF
 5. หากไม่ตั้ง `DATABASE_URL` ระบบจะใช้ PGlite ในเครื่อง (`.data/pglite`) อัตโนมัติสำหรับการพัฒนา
 
