@@ -12,6 +12,7 @@
     "db:bootstrap": "tsx scripts/bootstrap-db.ts",
     "db:reset": "tsx scripts/setup-db.ts",
     "db:seed-demo-pg": "tsx scripts/seed-demo-pg.ts",
+    "user:create": "tsx scripts/create-user.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

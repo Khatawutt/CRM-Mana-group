@@ -84,5 +84,6 @@ Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · Drizzle ORM · Postgr
 | `npm run dev` | เปิดระบบบนเครื่อง |
 | `npm run db:reset` | ล้างและสร้างข้อมูลจำลองใหม่ (ปิด dev server ก่อน) |
 | `npm run db:generate` | สร้าง migration หลังแก้ `src/db/schema.ts` |
+| `npm run user:create` | สร้างบัญชีพนักงาน เช่น `npm run user:create -- --name "ชื่อ-นามสกุล" --email user@example.com --password xxxxxxxx --role bom` |
 | `npm test` | Unit test กฎ Membership / Segment / สิทธิ์ / เบอร์โทร |
 | `npm run typecheck` · `npm run lint` | ตรวจโค้ด |
