@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { branches } from "@/db/schema";
 import { requirePagePermission } from "@/lib/session";
 import { can } from "@/lib/permissions";
+import { isProductionMode } from "@/lib/app-mode";
 import { getDashboard, PERIODS, type PeriodKey } from "@/lib/dashboard";
 import { formatBaht, formatDate, formatNumber, formatPercent, fullName } from "@/lib/format";
 
@@ -189,9 +190,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         </section>
       </div>
 
-      <p className="text-center text-xs text-muted">
-        ข้อมูลจำลองทั้งหมด · นิยาม KPI ตาม Spec §11 · ต้องยืนยันนิยามและช่วงเวลาให้ตรงกันก่อนใช้งานจริง
-      </p>
+      {!isProductionMode && (
+        <p className="text-center text-xs text-muted">
+          ข้อมูลจำลองทั้งหมด · นิยาม KPI ตาม Spec §11 · ต้องยืนยันนิยามและช่วงเวลาให้ตรงกันก่อนใช้งานจริง
+        </p>
+      )}
     </div>
   );
 }
