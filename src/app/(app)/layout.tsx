@@ -13,6 +13,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const nav = [
     can(user.role, "dashboard.own") && { href: "/dashboard", label: "Overview" },
+    can(user.role, "kds.view") && { href: "/kds", label: "KDS Queue" },
     { href: "/customers", label: "Customers" },
     can(user.role, "customer.create") && { href: "/customers/new", label: "สมัครสมาชิก" },
     can(user.role, "points.redeem") && { href: "/redeem", label: "แลกแต้ม" },
