@@ -18,6 +18,7 @@ export default async function MemberRegisterPage({ searchParams }: PageProps<"/m
         branches={all}
         defaultBranchId={fromQr?.id ?? all[0]?.id}
         phone={typeof sp.phone === "string" ? sp.phone : ""}
+        lineId={typeof sp.lineId === "string" ? sp.lineId : ""}
       />
     </main>
   );

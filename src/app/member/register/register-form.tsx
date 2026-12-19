@@ -4,15 +4,17 @@ import { useActionState } from "react";
 import { isProductionMode } from "@/lib/app-mode";
 import { memberRegisterAction } from "../actions";
 
-export function RegisterForm({ branches, defaultBranchId, phone }: {
+export function RegisterForm({ branches, defaultBranchId, phone, lineId = "" }: {
   branches: { id: number; name: string }[];
   defaultBranchId?: number;
   phone: string;
+  lineId?: string;
 }) {
   const [state, action, pending] = useActionState(memberRegisterAction, null);
   const v = (k: string, d = "") => state?.values?.[k] ?? d;
   return (
     <form key={JSON.stringify(state?.values ?? null)} action={action} className="space-y-4">
+      {lineId && <input type="hidden" name="lineId" value={lineId} />}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="firstName">ชื่อ *</label>

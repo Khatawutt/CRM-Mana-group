@@ -9,6 +9,8 @@ import { escapeCsvCell, toCsv } from "./csv";
 import { parsePosTransaction } from "./pos";
 import { averageClvSatang, campaignConversionRate, cateringWinRate, redemptionRate } from "./spec-modules";
 import { verifyApiKey, verifyLineSignature } from "./api-auth";
+import { extractThaiPhoneFromText, isPointInquiryText, resolveLineBranchSlug } from "./line";
+import { parseFoodStoryCsv } from "./foodstory-import";
 
 const tiers = MANA_TIERS.map((t, i) => ({ ...t, id: i + 1 }));
 const now = new Date("2026-12-14T12:00:00Z");
@@ -206,5 +208,32 @@ describe("phase 2 & 3 rules", () => {
     expect(verifyLineSignature(body, validSig, secret)).toBe(true);
     expect(verifyLineSignature(body, "invalid-sig", secret)).toBe(false);
     expect(verifyLineSignature(body, null, secret)).toBe(false);
+  });
+});
+
+describe("LINE OA & FoodStory CSV helpers", () => {
+  it("resolves branch slugs and parses LINE chat messages", () => {
+    expect(resolveLineBranchSlug("garden")).toBe("garden");
+    expect(resolveLineBranchSlug("Ratchayothin")).toBe("ratchayothin");
+    expect(resolveLineBranchSlug("unknown")).toBeNull();
+
+    expect(extractThaiPhoneFromText("เบอร์ 081-234-5678 ครับ")).toBe("0812345678");
+    expect(extractThaiPhoneFromText("+66 89 111 2222")).toBe("0891112222");
+    expect(extractThaiPhoneFromText("สวัสดีครับ")).toBeNull();
+
+    expect(isPointInquiryText("เช็กแต้มหน่อยครับ")).toBe(true);
+    expect(isPointInquiryText("ดูคูปอง")).toBe(true);
+    expect(isPointInquiryText("จองโต๊ะ 4 คน")).toBe(false);
+  });
+
+  it("parses Thai and English FoodStory sales CSV exports", () => {
+    const csv = `\uFEFFเลขที่บิล,วันที่,ยอดสุทธิ,เบอร์โทร,จำนวนลูกค้า\nB001,19/12/2569 12:30,"1,250.50",081-234-5678,3\nB002,2026-12-19,500,,2\n,2026-12-19,0,,1\n`;
+    const res = parseFoodStoryCsv(csv);
+    expect(res.error).toBeUndefined();
+    expect(res.rows).toHaveLength(2);
+    expect(res.skipped).toBe(1);
+    expect(res.rows[0]).toMatchObject({ billNo: "B001", netAmountBaht: 1250.5, phone: "0812345678", guests: 3 });
+    expect(res.rows[0].occurredAt.getUTCFullYear()).toBe(2026);
+    expect(res.rows[1]).toMatchObject({ billNo: "B002", netAmountBaht: 500, phone: null, guests: 2 });
   });
 });

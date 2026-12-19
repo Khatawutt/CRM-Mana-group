@@ -22,7 +22,7 @@ const API_ENDPOINTS = [
   { method: "POST", path: "/api/v1/reservations", desc: "รับข้อมูลการจองโต๊ะจากเว็บ / Store Bot" },
   { method: "POST", path: "/api/v1/events/leads", desc: "บันทึกลีดลูกค้าองค์กรและงานจัดเลี้ยง" },
   { method: "GET", path: "/api/v1/dashboard", desc: "ดึงสรุป KPI สำหรับ MANA Command Center" },
-  { method: "POST", path: "/api/v1/webhooks/line", desc: "รับ LINE Event (ตรวจ HMAC-SHA256 · Dev Mock Mode)" },
+  { method: "POST", path: "/api/v1/webhooks/line/:branch", desc: "รับ LINE OA Event แยกสาขา (garden / ratchayothin · Reply ฟรี)" },
 ] as const;
 
 export default async function AuditPage({ searchParams }: PageProps<"/audit">) {

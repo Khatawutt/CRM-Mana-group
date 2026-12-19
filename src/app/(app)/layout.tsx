@@ -23,6 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     can(user.role, "feedback.manage") && { href: "/feedback", label: "Feedback" },
     can(user.role, "automation.manage") && { href: "/automation", label: "Automation" },
     can(user.role, "users.manage") && { href: "/users", label: "Users" },
+    can(user.role, "audit.view") && { href: "/integrations", label: "Integrations" },
     can(user.role, "audit.view") && { href: "/audit", label: "Audit Log" },
   ].filter(Boolean) as { href: string; label: string }[];
 

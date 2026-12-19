@@ -49,6 +49,7 @@ const registerSchema = z.object({
   birthday: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
   preferredBranchId: z.coerce.number().int().positive(),
   dietaryInfo: z.string().max(200).nullable(),
+  lineId: z.string().max(80).nullable().optional(),
 });
 
 export async function memberRegisterAction(_prev: MemberState, fd: FormData): Promise<MemberState> {
@@ -61,6 +62,7 @@ export async function memberRegisterAction(_prev: MemberState, fd: FormData): Pr
     birthday: blank(fd.get("birthday")),
     preferredBranchId: fd.get("preferredBranchId"),
     dietaryInfo: blank(fd.get("dietaryInfo")),
+    lineId: blank(fd.get("lineId")),
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message, values };
   if (fd.get("privacyAck") !== "on") return { error: "กรุณายอมรับนโยบายความเป็นส่วนตัวก่อนสมัคร", values };
@@ -75,7 +77,7 @@ export async function memberRegisterAction(_prev: MemberState, fd: FormData): Pr
   const id = await db.transaction(async (tx) => {
     const [c] = await tx
       .insert(customers)
-      .values({ ...parsed.data, code: `TMP-${Date.now()}`, source: "member-app", registeredBranchId: branch.id })
+      .values({ ...parsed.data, lineId: parsed.data.lineId ?? null, code: `TMP-${Date.now()}`, source: parsed.data.lineId ? "LINE" : "member-app", registeredBranchId: branch.id })
       .returning({ id: customers.id });
     await tx.update(customers).set({ code: customerCode(c.id) }).where(eq(customers.id, c.id));
     const [entry] = await tx.select().from(membershipTiers).orderBy(membershipTiers.rank).limit(1);
