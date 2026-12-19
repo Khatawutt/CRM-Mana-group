@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { branches, kdsQueueEvents } from "@/db/schema";
-import { queueEventSchema, canonicalPayloadHash, compareIdempotencyHash } from "@/lib/kds-queue";
+import { queueEventSchema, canonicalPayloadHash, compareIdempotencyHash, hasBookingPreorderItems, isCookieOrderPaid } from "@/lib/kds-queue";
 import { verifyIntegrationKey } from "@/lib/kds-auth";
 
 export async function POST(request: Request) {
@@ -23,6 +23,8 @@ export async function POST(request: Request) {
   }
   const [branch] = await db.select({ id: branches.id }).from(branches).where(eq(branches.code, event.branchCode)).limit(1);
   if (!branch) return NextResponse.json({ error: "Unknown branchCode" }, { status: 404 });
+  if (!isCookieOrderPaid(event)) return NextResponse.json({ error: "COOKIE_ORDER_NOT_PAID" }, { status: 422 });
+  if (!hasBookingPreorderItems(event)) return NextResponse.json({ ok: true, skipped: true, reason: "NO_PREORDER_ITEMS" }, { status: 200 });
 
   const payloadHash = canonicalPayloadHash(event);
   const values = {

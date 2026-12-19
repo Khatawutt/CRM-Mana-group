@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalPayloadHash, compareIdempotencyHash, queueEventSchema, transitionQueueStatus } from "./kds-queue";
+import { canonicalPayloadHash, compareIdempotencyHash, hasBookingPreorderItems, isCookieOrderPaid, projectKdsDisplayEvent, queueEventSchema, transitionQueueStatus } from "./kds-queue";
 
 describe("unified queue event validation", () => {
   it("accepts a booking without items and normalizes its branch", () => {
@@ -28,6 +28,33 @@ describe("unified queue event validation", () => {
     });
     expect(result).not.toHaveProperty("phone");
     expect(result).not.toHaveProperty("paymentSlip");
+  });
+
+  it("validates branch syntax and skips bookings without preorder items", () => {
+    const common = { source: "test", idempotencyKey: "1", branchCode: "GARDEN", displayName: "Table 4" };
+    const booking = queueEventSchema.parse({ ...common, eventType: "booking" });
+    expect(hasBookingPreorderItems(booking)).toBe(false);
+    expect(hasBookingPreorderItems(queueEventSchema.parse({ ...booking, items: [{ name: "Cake" }] }))).toBe(true);
+    expect(queueEventSchema.safeParse({ ...common, branchCode: "GARDEN-WEST", eventType: "booking" }).success).toBe(false);
+  });
+
+  it("requires paid cookie orders before queue insertion", () => {
+    const common = { source: "test", idempotencyKey: "1", branchCode: "GARDEN", displayName: "Guest", items: [{ name: "Cookie" }] };
+    expect(isCookieOrderPaid(queueEventSchema.parse({ ...common, eventType: "cookie_order", paymentStatus: "paid" }))).toBe(true);
+    expect(isCookieOrderPaid(queueEventSchema.parse({ ...common, eventType: "cookie_order", paymentStatus: "pending" }))).toBe(false);
+    expect(isCookieOrderPaid(queueEventSchema.parse({ ...common, eventType: "cookie_order" }))).toBe(false);
+  });
+
+  it("projects only kitchen display fields and omits note and internal metadata", () => {
+    const projected = projectKdsDisplayEvent({
+      id: 12, eventType: "hotel_order", note: "guest@example.com", idempotencyKey: "secret", payloadHash: "hash",
+      paymentStatus: "paid", branchId: 7, displayName: "Room Guest", items: [{ name: "Tea", quantity: 1, note: "0812345678" }], status: "new",
+    }, "GARDEN");
+    expect(projected).toEqual({ id: 12, eventType: "hotel_order", branchCode: "GARDEN", displayName: "Room Guest", items: [{ name: "Tea", quantity: 1 }], status: "new" });
+    expect(projected).not.toHaveProperty("note");
+    expect(projected).not.toHaveProperty("idempotencyKey");
+    expect(projected).not.toHaveProperty("payloadHash");
+    expect(projected).not.toHaveProperty("paymentStatus");
   });
 });
 

@@ -11,7 +11,7 @@ const itemSchema = z.object({
 const common = {
   source: z.string().trim().min(1).max(80),
   idempotencyKey: z.string().trim().min(1).max(200),
-  branchCode: z.string().trim().min(1).max(30).transform((v) => v.toUpperCase()),
+  branchCode: z.string().trim().min(1).max(30).regex(/^[A-Z0-9_]+$/i).transform((v) => v.toUpperCase()),
   externalId: z.string().trim().max(120).optional(),
   displayName: z.string().trim().min(1).max(120),
   room: z.string().trim().max(40).optional(),
@@ -31,6 +31,40 @@ export const queueEventSchema = z.discriminatedUnion("eventType", [
 ]);
 
 export type QueueEventInput = z.infer<typeof queueEventSchema>;
+
+export function isCookieOrderPaid(event: QueueEventInput): boolean {
+  return event.eventType !== "cookie_order" || event.paymentStatus === "paid";
+}
+
+export function hasBookingPreorderItems(event: QueueEventInput): boolean {
+  return event.eventType !== "booking" || Boolean(event.items?.length);
+}
+
+/** Explicit kitchen feed contract. Notes are omitted because they may contain guest PII. */
+export const KDS_DISPLAY_FIELDS = [
+  "id", "eventType", "externalId", "branchCode", "displayName", "room", "partySize",
+  "pickupDate", "pickupSlot", "items", "status", "requestedAt", "acknowledgedAt",
+  "doneAt", "createdAt", "updatedAt",
+] as const;
+
+export function projectKdsDisplayEvent(event: Record<string, unknown>, branchCode: string): Record<string, unknown> {
+  const projected: Record<string, unknown> = {};
+  for (const field of KDS_DISPLAY_FIELDS) {
+    if (field === "branchCode") projected.branchCode = branchCode;
+    else if (field === "items" && Array.isArray(event.items)) {
+      projected.items = event.items.map((item) => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return {};
+        const record = item as Record<string, unknown>;
+        return {
+          ...(typeof record.name === "string" ? { name: record.name } : {}),
+          ...(typeof record.quantity === "number" ? { quantity: record.quantity } : {}),
+        };
+      });
+    }
+    else if (field in event) projected[field] = event[field];
+  }
+  return projected;
+}
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
