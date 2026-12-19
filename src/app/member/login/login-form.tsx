@@ -1,38 +1,50 @@
 "use client";
 
-import { useActionState } from "react";
-import { isProductionMode } from "@/lib/app-mode";
-import { memberLoginAction } from "../actions";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 export function MemberLoginForm() {
-  const [state, action, pending] = useActionState(memberLoginAction, null);
-  const otpStep = state?.step === "otp";
+  const router = useRouter();
+  const [phone, setPhone] = useState("");
+  const [challengeId, setChallengeId] = useState("");
+  const [otp, setOtp] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function requestCode() {
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/member/otp/request", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone, purpose: "login" }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "ส่งรหัสยืนยันไม่สำเร็จ");
+      setChallengeId(result.challengeId);
+      if (result.developmentOtp) setOtp(result.developmentOtp);
+    } catch (e) { setError(e instanceof Error ? e.message : "ส่งรหัสยืนยันไม่สำเร็จ"); }
+    finally { setBusy(false); }
+  }
+
+  async function verifyCode() {
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/member/otp/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ challengeId, otp }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "รหัสยืนยันไม่ถูกต้อง");
+      router.push(result.redirectUrl ?? "/member");
+    } catch (e) { setError(e instanceof Error ? e.message : "รหัสยืนยันไม่ถูกต้อง"); }
+    finally { setBusy(false); }
+  }
+
   return (
-    <form action={action} className="space-y-4">
-      {otpStep ? (
-        <>
-          <input type="hidden" name="phone" value={state?.phone} />
-          <p className="text-sm">ส่งรหัส OTP ไปที่ <strong>{state?.phone}</strong></p>
-          <div>
-            <label className="label" htmlFor="otp">รหัส OTP 6 หลัก</label>
-            <input id="otp" name="otp" inputMode="numeric" maxLength={6} required autoFocus
-              className="input text-center font-mono text-xl tracking-[0.5em]" />
-          </div>
-          <p className="rounded-lg bg-champagne-100 px-3 py-2 text-xs text-champagne-700">
-            โหมดทดลอง: ไม่มีการส่ง SMS จริง ใช้รหัส <strong className="font-mono">123456</strong>
-          </p>
-        </>
-      ) : (
-        <div>
-          <label className="label" htmlFor="phone">เบอร์โทรศัพท์</label>
-          <input id="phone" name="phone" type="tel" inputMode="tel" required autoComplete="tel"
-            placeholder="08x-xxx-xxxx" className="input text-lg" />
-        </div>
-      )}
-      {state?.error && <p className="text-sm text-danger">{state.error}</p>}
-      <button className="btn-primary w-full py-3" disabled={pending}>
-        {pending ? "กำลังดำเนินการ…" : otpStep ? "ยืนยัน" : isProductionMode ? "เข้าสู่ระบบ" : "ขอรหัส OTP"}
-      </button>
-    </form>
+    <div className="space-y-4">
+      {!challengeId ? <>
+        <div><label className="label" htmlFor="phone">เบอร์โทรศัพท์</label><input id="phone" value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" placeholder="08x-xxx-xxxx" className="input text-lg" /></div>
+        <button type="button" className="btn-primary w-full py-3" disabled={busy} onClick={requestCode}>{busy ? "กำลังดำเนินการ…" : "ขอรหัส OTP"}</button>
+      </> : <>
+        <p className="text-sm">กรอกรหัส OTP ที่ส่งไปยังเบอร์โทรศัพท์ของคุณ</p>
+        <div><label className="label" htmlFor="otp">รหัส OTP 6 หลัก</label><input id="otp" value={otp} onChange={(e) => setOtp(e.target.value)} inputMode="numeric" maxLength={6} className="input text-center font-mono text-xl tracking-[0.5em]" /></div>
+        <button type="button" className="btn-primary w-full py-3" disabled={busy} onClick={verifyCode}>{busy ? "กำลังตรวจสอบ…" : "ยืนยัน"}</button>
+      </>}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+    </div>
   );
 }

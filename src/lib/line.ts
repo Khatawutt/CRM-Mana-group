@@ -67,6 +67,11 @@ export function isPointInquiryText(text: string): boolean {
   return /(เช็ก|เช็ค|ดู|ตรวจ|ยอด)?\s*(แต้ม|คะแนน|สมาชิก|บัตร|คูปอง|สิทธิ์|point|points|member|coupon|tier|reward)/i.test(text);
 }
 
+/** Member summaries are allowed only when the LINE identity has already been verified and linked. */
+export function hasVerifiedLineLink(storedLineId: string | null | undefined, senderLineId: string | null | undefined) {
+  return Boolean(storedLineId && senderLineId && storedLineId === senderLineId);
+}
+
 /** Reply using LINE's free Reply Token API (0 message quota used). */
 export async function replyLineText(replyToken: string, accessToken: string, text: string): Promise<boolean> {
   try {

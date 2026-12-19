@@ -14,7 +14,6 @@ const patchSchema = z.object({
   lastName: z.string().trim().max(80).nullable().optional(),
   nickname: z.string().trim().max(40).nullable().optional(),
   phone: z.string().min(8).optional(),
-  lineId: z.string().trim().max(60).nullable().optional(),
   email: z.string().trim().email().nullable().optional(),
   birthday: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   branchCode: z.string().trim().nullable().optional(),
@@ -119,7 +118,6 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (v.firstName !== undefined) updates.firstName = v.firstName;
   if (v.lastName !== undefined) updates.lastName = v.lastName;
   if (v.nickname !== undefined) updates.nickname = v.nickname;
-  if (v.lineId !== undefined) updates.lineId = v.lineId;
   if (v.email !== undefined) updates.email = v.email;
   if (v.birthday !== undefined) updates.birthday = v.birthday;
   if (v.favoriteMenu !== undefined) updates.favoriteMenu = v.favoriteMenu;

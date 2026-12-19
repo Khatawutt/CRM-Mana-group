@@ -11,7 +11,9 @@ import {
   jsonb,
   uniqueIndex,
   index,
+  uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const ROLES = ["owner", "bom", "supervisor", "staff"] as const;
 export type Role = (typeof ROLES)[number];
@@ -62,8 +64,40 @@ export const customers = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("customers_phone_uq").on(t.phone), index("customers_name_idx").on(t.firstName)],
+  (t) => [uniqueIndex("customers_phone_uq").on(t.phone), uniqueIndex("customers_line_id_uq").on(t.lineId).where(sql`${t.lineId} IS NOT NULL`), index("customers_name_idx").on(t.firstName)],
 );
+
+export const MEMBER_AUTH_PURPOSES = ["login", "register", "link_line"] as const;
+export const memberOtpChallenges = pgTable("member_otp_challenges", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  phone: text("phone").notNull(),
+  customerId: integer("customer_id").references(() => customers.id, { onDelete: "cascade" }),
+  purpose: text("purpose", { enum: MEMBER_AUTH_PURPOSES }).notNull(),
+  otpHmac: text("otp_hmac").notNull(),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("member_otp_phone_created_idx").on(t.phone, t.createdAt)]);
+
+export const memberAuthRateLimits = pgTable("member_auth_rate_limits", {
+  keyHmac: text("key_hmac").notNull(),
+  action: text("action").notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+  count: integer("count").notNull().default(0),
+}, (t) => [uniqueIndex("member_auth_rate_limits_key_action_window_uq").on(t.keyHmac, t.action, t.windowStartedAt)]);
+
+export const lineLoginTransactions = pgTable("line_login_transactions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  stateHmac: text("state_hmac").notNull().unique(),
+  nonceHmac: text("nonce_hmac").notNull(),
+  codeVerifierCiphertext: text("code_verifier_ciphertext").notNull(),
+  intent: text("intent", { enum: ["login", "link"] }).notNull(),
+  customerId: integer("customer_id").references(() => customers.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("line_login_transactions_expiry_idx").on(t.expiresAt)]);
 
 export const CONSENT_TYPES = ["privacy_notice", "marketing"] as const;
 

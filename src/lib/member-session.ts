@@ -7,11 +7,8 @@ import { db } from "@/db";
 import { customers } from "@/db/schema";
 
 // Customer (member) session — separate from the staff Auth.js session.
-// Development: phone + mock OTP. Production plan: LINE Login / LIFF (Phase 3).
 const COOKIE = "mana_member";
 const MAX_AGE = 60 * 60 * 24 * 30;
-
-export const DEV_OTP = "123456";
 
 function secret() {
   const s = process.env.AUTH_SECRET;
