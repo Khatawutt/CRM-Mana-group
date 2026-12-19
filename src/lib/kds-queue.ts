@@ -40,12 +40,20 @@ export function hasBookingPreorderItems(event: QueueEventInput): boolean {
   return event.eventType !== "booking" || Boolean(event.items?.length);
 }
 
-/** Explicit kitchen feed contract. Notes are omitted because they may contain guest PII. */
+/** Explicit kitchen feed contract. Item notes are retained after removing common PII. */
 export const KDS_DISPLAY_FIELDS = [
   "id", "eventType", "externalId", "branchCode", "displayName", "room", "partySize",
   "pickupDate", "pickupSlot", "items", "status", "requestedAt", "acknowledgedAt",
   "doneAt", "createdAt", "updatedAt",
 ] as const;
+
+function redactKdsItemNote(value: string): string {
+  return value
+    .replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, "[redacted]")
+    .replace(/(?<![A-Za-z0-9])\+?\d(?:[\s().-]*\d){8,}(?![A-Za-z0-9])/g, "[redacted]")
+    .trim()
+    .slice(0, 200);
+}
 
 export function projectKdsDisplayEvent(event: Record<string, unknown>, branchCode: string): Record<string, unknown> {
   const projected: Record<string, unknown> = {};
@@ -58,6 +66,7 @@ export function projectKdsDisplayEvent(event: Record<string, unknown>, branchCod
         return {
           ...(typeof record.name === "string" ? { name: record.name } : {}),
           ...(typeof record.quantity === "number" ? { quantity: record.quantity } : {}),
+          ...(typeof record.note === "string" ? { note: redactKdsItemNote(record.note) } : {}),
         };
       });
     }

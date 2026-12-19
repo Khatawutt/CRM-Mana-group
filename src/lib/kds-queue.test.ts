@@ -45,12 +45,21 @@ describe("unified queue event validation", () => {
     expect(isCookieOrderPaid(queueEventSchema.parse({ ...common, eventType: "cookie_order" }))).toBe(false);
   });
 
-  it("projects only kitchen display fields and omits note and internal metadata", () => {
+  it("preserves allergy and preparation notes while redacting PII and omitting internal metadata", () => {
     const projected = projectKdsDisplayEvent({
       id: 12, eventType: "hotel_order", note: "guest@example.com", idempotencyKey: "secret", payloadHash: "hash",
-      paymentStatus: "paid", branchId: 7, displayName: "Room Guest", items: [{ name: "Tea", quantity: 1, note: "0812345678" }], status: "new",
+      paymentStatus: "paid", branchId: 7, displayName: "Room Guest", items: [
+        { name: "Tea", quantity: 1, note: "แพ้ถั่ว ไม่เผ็ด" },
+        { name: "Coffee", note: "Call 081-234-5678 or guest@example.com" },
+      ], status: "new",
     }, "GARDEN");
-    expect(projected).toEqual({ id: 12, eventType: "hotel_order", branchCode: "GARDEN", displayName: "Room Guest", items: [{ name: "Tea", quantity: 1 }], status: "new" });
+    expect(projected).toEqual({
+      id: 12, eventType: "hotel_order", branchCode: "GARDEN", displayName: "Room Guest",
+      items: [
+        { name: "Tea", quantity: 1, note: "แพ้ถั่ว ไม่เผ็ด" },
+        { name: "Coffee", note: "Call [redacted] or [redacted]" },
+      ], status: "new",
+    });
     expect(projected).not.toHaveProperty("note");
     expect(projected).not.toHaveProperty("idempotencyKey");
     expect(projected).not.toHaveProperty("payloadHash");
