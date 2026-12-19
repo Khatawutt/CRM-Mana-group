@@ -37,7 +37,7 @@ export function getLineBranchConfig(slug: LineBranchSlug): LineBranchConfig {
     slug: "ratchayothin",
     branchCode: "RATCHAYOTHIN",
     branchName: "MANA Ratchayothin",
-    basicId: process.env.LINE_RATCHA_BASIC_ID ?? "",
+    basicId: process.env.LINE_RATCHA_BASIC_ID ?? "@887vasqt",
     channelSecret: process.env.LINE_RATCHA_CHANNEL_SECRET ?? process.env.LINE_CHANNEL_SECRET,
     channelAccessToken: process.env.LINE_RATCHA_CHANNEL_ACCESS_TOKEN ?? process.env.LINE_CHANNEL_ACCESS_TOKEN,
     webhookPath: "/api/v1/webhooks/line/ratchayothin",

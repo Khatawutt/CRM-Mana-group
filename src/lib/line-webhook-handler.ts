@@ -116,6 +116,25 @@ export async function handleLineWebhook(request: Request, slug: LineBranchSlug |
 
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin).replace(/\/$/, "");
   const isLive = Boolean(channelSecret && accessToken);
+
+  // Optional non-blocking relay to preserve any existing webhook handler (e.g., Google Apps Script on MANA Garden).
+  const forwardUrl =
+    slug === "garden"
+      ? process.env.LINE_GARDEN_FORWARD_WEBHOOK_URL
+      : slug === "ratchayothin"
+        ? process.env.LINE_RATCHA_FORWARD_WEBHOOK_URL
+        : undefined;
+  if (forwardUrl) {
+    fetch(forwardUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(lineSig ? { "x-line-signature": lineSig } : {}),
+      },
+      body: rawBody,
+    }).catch((err) => console.error("LINE webhook forward failed:", err));
+  }
+
   const events = parsed.data.events;
   let replied = 0;
 
