@@ -5,11 +5,18 @@ import { can, ROLE_LABEL } from "@/lib/permissions";
 import { isProductionMode } from "@/lib/app-mode";
 import { logoutAction } from "@/app/login/actions";
 import { NavLinks } from "./nav-links";
+import Image from "next/image";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const allBranches = await db.select().from(branches);
-  const branchName = user.branchId ? allBranches.find((b) => b.id === user.branchId)?.name : "All Branches";
+  const currentBranch = user.branchId ? allBranches.find((b) => b.id === user.branchId) : null;
+  const branchName = currentBranch?.name ?? "All Branches";
+  const branchLogo = currentBranch?.code === "GARDEN"
+    ? "/mana-garden-logo.jpg"
+    : currentBranch?.code === "RATCHAYOTHIN"
+      ? "/mana-ratchayothin-logo.jpg"
+      : null;
 
   const nav = [
     can(user.role, "dashboard.own") && { href: "/dashboard", label: "Overview" },
@@ -32,7 +39,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <aside className="bg-gradient-to-b from-emerald via-[#15392f] to-[#1c4639] text-ivory lg:fixed lg:inset-y-0 lg:w-60">
         <div className="flex items-center justify-between px-5 py-4 lg:block lg:py-7">
           <div>
-            <p className="font-display text-2xl leading-none tracking-[0.3em]">MANA</p>
+            {branchLogo ? (
+              <Image src={branchLogo} alt={`${branchName} logo`} width={100} height={100} className="h-12 w-auto object-contain object-left" priority />
+            ) : (
+              <p className="font-display text-2xl leading-none tracking-[0.3em]">MANA Group</p>
+            )}
             <p className="mt-1 text-[9px] tracking-[0.3em] text-champagne">CUSTOMER RELATIONSHIP</p>
           </div>
           {!isProductionMode && <span className="chip bg-champagne text-emerald lg:mt-4">DEV · DEMO DATA</span>}
