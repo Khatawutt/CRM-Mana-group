@@ -396,3 +396,40 @@ export const integrationEvents = pgTable(
   },
   (t) => [index("integration_events_source_idx").on(t.source, t.createdAt)],
 );
+
+export const KDS_EVENT_TYPES = ["booking", "hotel_order", "cookie_order"] as const;
+export type KdsEventType = (typeof KDS_EVENT_TYPES)[number];
+export const KDS_QUEUE_STATUSES = ["new", "acknowledged", "preparing", "ready", "done", "cancelled"] as const;
+export type KdsQueueStatus = (typeof KDS_QUEUE_STATUSES)[number];
+
+// Unified operational queue. Keep customer contact and payment evidence out of this table.
+export const kdsQueueEvents = pgTable(
+  "kds_queue_events",
+  {
+    id: serial("id").primaryKey(),
+    eventType: text("event_type", { enum: KDS_EVENT_TYPES }).notNull(),
+    source: text("source").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    branchId: integer("branch_id").notNull().references(() => branches.id),
+    externalId: text("external_id"),
+    displayName: text("display_name").notNull(),
+    room: text("room"),
+    partySize: integer("party_size"),
+    pickupDate: date("pickup_date"),
+    pickupSlot: text("pickup_slot"),
+    items: jsonb("items").$type<unknown[]>().notNull().default([]),
+    paymentStatus: text("payment_status"),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull(),
+    note: text("note"),
+    status: text("status", { enum: KDS_QUEUE_STATUSES }).notNull().default("new"),
+    acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("kds_queue_events_source_idempotency_uq").on(t.source, t.idempotencyKey),
+    index("kds_queue_events_branch_status_created_idx").on(t.branchId, t.status, t.createdAt),
+  ],
+);
