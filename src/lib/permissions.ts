@@ -16,15 +16,15 @@ export const PERMISSIONS = {
   "points.adjust": ["bom"], // direct adjustment or approve pending requests
   "settings.manage": ["bom"],
   "tier.review": ["owner", "bom"], // view the review; applying needs settings.manage
-  "users.manage": ["owner", "bom"],
+  "users.manage": ["bom"], // sole super-admin account (brand.ops@manabkk.com)
   "campaigns.manage": ["owner", "bom"],
   "coupons.redeem": ["bom", "supervisor", "staff"],
   "reservations.manage": ["owner", "bom", "supervisor", "staff"],
   "catering.manage": ["owner", "bom", "supervisor"],
   "feedback.manage": ["owner", "bom", "supervisor"],
-  "automation.manage": ["owner", "bom"],
+  "automation.manage": ["bom"],
   "export.data": ["owner", "bom", "supervisor"],
-  "audit.view": ["owner", "bom"],
+  "audit.view": ["bom"], // logs, integrations, API contracts restricted to sole super-admin
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

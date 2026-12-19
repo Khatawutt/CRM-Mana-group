@@ -17,12 +17,14 @@ export default async function UsersPage() {
       <header>
         <p className="text-xs tracking-[0.2em] text-champagne-700 uppercase">CRM-11 Admin · RBAC</p>
         <h1 className="font-display text-3xl">จัดการผู้ใช้งาน</h1>
-        <p className="text-sm text-muted">เพิ่มบัญชีพนักงาน กำหนดสิทธิ์ 4 ระดับ (Owner / BOM / Supervisor / Staff) และขอบเขตสาขา</p>
+        <p className="text-sm text-muted">
+          Brand &amp; Operation Manager เป็นบัญชีผู้ดูแลสูงสุด จัดการได้ทุกอย่าง (มีได้เพียง 1 บัญชี) · Owner ดูรายงานและภาพรวมได้ทุกสาขา · Supervisor / Staff ผูกตามสาขา
+        </p>
       </header>
 
       <section className="card">
         <h2 className="mb-3 font-semibold">เพิ่มบัญชีพนักงานใหม่</h2>
-        <CreateUserForm branches={allBranches} />
+        <CreateUserForm branches={allBranches} allowBom={!allUsers.some((u) => u.role === "bom")} />
       </section>
 
       <section className="card overflow-x-auto p-0">

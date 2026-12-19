@@ -140,7 +140,13 @@ describe("phase 2 & 3 rules", () => {
   it("enforces new permissions for approvals, users, campaigns, and exports", () => {
     expect(can("supervisor", "points.requestAdjust")).toBe(true);
     expect(can("staff", "points.requestAdjust")).toBe(false);
-    expect(can("owner", "users.manage")).toBe(true);
+    expect(can("bom", "users.manage")).toBe(true);
+    expect(can("owner", "users.manage")).toBe(false);
+    expect(can("bom", "audit.view")).toBe(true);
+    expect(can("owner", "audit.view")).toBe(false);
+    expect(can("bom", "automation.manage")).toBe(true);
+    expect(can("owner", "automation.manage")).toBe(false);
+    expect(can("owner", "dashboard.all")).toBe(true);
     expect(can("supervisor", "users.manage")).toBe(false);
     expect(can("bom", "campaigns.manage")).toBe(true);
     expect(can("staff", "campaigns.manage")).toBe(false);

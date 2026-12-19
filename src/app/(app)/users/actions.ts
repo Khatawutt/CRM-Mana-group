@@ -40,6 +40,12 @@ export async function createUserAction(_prev: UserFormState, fd: FormData): Prom
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const { email, name, password, role } = parsed.data;
+  if (role === "bom") {
+    const existingBom = await db.select({ id: users.id }).from(users).where(eq(users.role, "bom")).limit(1);
+    if (existingBom.length > 0) {
+      return { error: "มีบัญชี Brand & Operation Manager (ผู้ดูแลสูงสุด) ได้เพียง 1 บัญชีเท่านั้น" };
+    }
+  }
   const needsBranch = role === "supervisor" || role === "staff";
   const branchId = needsBranch ? parsed.data.branchId : null;
   if (needsBranch && !branchId) return { error: "Supervisor และ Staff ต้องระบุสาขาที่รับผิดชอบ" };
@@ -112,6 +118,16 @@ export async function updateUserAction(_prev: UserFormState, fd: FormData): Prom
 
   const [before] = await db.select().from(users).where(eq(users.id, id));
   if (!before) return { error: "ไม่พบบัญชีพนักงาน" };
+
+  if (before.role === "bom" && (role !== "bom" || !active)) {
+    return { error: "ไม่สามารถเปลี่ยนสิทธิ์หรือปิดการใช้งานบัญชี Brand & Operation Manager (ผู้ดูแลสูงสุด) ได้" };
+  }
+  if (role === "bom" && before.role !== "bom") {
+    const existingBom = await db.select({ id: users.id }).from(users).where(eq(users.role, "bom")).limit(1);
+    if (existingBom.length > 0) {
+      return { error: "มีบัญชี Brand & Operation Manager (ผู้ดูแลสูงสุด) ได้เพียง 1 บัญชีเท่านั้น" };
+    }
+  }
 
   const updates: Partial<typeof users.$inferInsert> = { name, role, branchId, active };
   if (newPassword) updates.passwordHash = await bcrypt.hash(newPassword, 10);

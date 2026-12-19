@@ -7,7 +7,7 @@ import { createUserAction, updateUserAction } from "./actions";
 
 type Branch = { id: number; name: string };
 
-export function CreateUserForm({ branches }: { branches: Branch[] }) {
+export function CreateUserForm({ branches, allowBom = false }: { branches: Branch[]; allowBom?: boolean }) {
   const [state, action, pending] = useActionState(createUserAction, null);
   return (
     <form action={action} className="grid gap-3 sm:grid-cols-6">
@@ -26,9 +26,11 @@ export function CreateUserForm({ branches }: { branches: Branch[] }) {
       <div className="sm:col-span-2">
         <label className="label" htmlFor="newUserRole">บทบาท (Role)</label>
         <select id="newUserRole" name="role" defaultValue="staff" className="input">
-          {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
-            <option key={r} value={r}>{ROLE_LABEL[r]}</option>
-          ))}
+          {(Object.keys(ROLE_LABEL) as Role[])
+            .filter((r) => allowBom || r !== "bom")
+            .map((r) => (
+              <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+            ))}
         </select>
       </div>
       <div className="sm:col-span-2">
