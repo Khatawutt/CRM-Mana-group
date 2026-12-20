@@ -4,12 +4,12 @@ import { requireUser } from "@/lib/session";
 import { can, ROLE_LABEL } from "@/lib/permissions";
 import { isProductionMode } from "@/lib/app-mode";
 import { logoutAction } from "@/app/login/actions";
-import { NavLinks } from "./nav-links";
+import { AppShell } from "./app-shell";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const allBranches = await db.select().from(branches);
-  const branchName = user.branchId ? allBranches.find((b) => b.id === user.branchId)?.name : "All Branches";
+  const branchName = user.branchId ? (allBranches.find((b) => b.id === user.branchId)?.name ?? "Branch") : "All Branches";
 
   const nav = [
     can(user.role, "dashboard.own") && { href: "/dashboard", label: "Overview" },
@@ -29,42 +29,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ].filter(Boolean) as { href: string; label: string }[];
 
   return (
-    <div className="min-h-screen lg:flex">
-      <aside className="bg-gradient-to-b from-emerald via-[#15392f] to-[#1c4639] text-ivory lg:fixed lg:inset-y-0 lg:w-60">
-        <div className="flex items-center justify-between px-5 py-4 lg:block lg:py-7">
-          <div>
-            <p className="font-display text-2xl leading-none tracking-[0.3em]">MANA</p>
-            <p className="mt-1 text-[9px] tracking-[0.3em] text-champagne">CUSTOMER RELATIONSHIP</p>
-          </div>
-          {!isProductionMode && <span className="chip bg-champagne text-emerald lg:mt-4">DEV · DEMO DATA</span>}
-        </div>
-        <NavLinks items={nav} />
-        <div className="hidden border-t border-white/10 px-5 py-4 text-xs lg:absolute lg:inset-x-0 lg:bottom-0 lg:block">
-          <p className="font-medium">{user.name}</p>
-          <p className="text-champagne">
-            {ROLE_LABEL[user.role]} · {branchName}
-          </p>
-          <form action={logoutAction} className="mt-3">
-            <button className="text-ivory/70 underline-offset-2 hover:underline">ออกจากระบบ</button>
-          </form>
-        </div>
-      </aside>
-      <div className="flex-1 lg:ml-60">
-        <div className="flex items-center justify-between border-b border-line bg-white/60 px-4 py-2 text-xs lg:hidden">
-          <span>
-            {user.name} · {ROLE_LABEL[user.role]} · {branchName}
-          </span>
-          <form action={logoutAction}>
-            <button className="underline">ออกจากระบบ</button>
-          </form>
-        </div>
-        <main className="mx-auto max-w-6xl px-4 py-6 lg:px-8 lg:py-8">{children}</main>
-        <footer className="px-4 pb-6 text-center text-[11px] text-muted lg:px-8">
-          {isProductionMode
-            ? "MANA Group · Customer Intelligence & Privilege"
-            : "Development build · ข้อมูลทั้งหมดเป็นข้อมูลจำลอง · ไม่เชื่อมระบบจริงและไม่ส่งข้อความถึงลูกค้า"}
-        </footer>
-      </div>
-    </div>
+    <AppShell
+      nav={nav}
+      userName={user.name}
+      roleLabel={ROLE_LABEL[user.role]}
+      branchName={branchName}
+      isProductionMode={isProductionMode}
+      logoutAction={logoutAction}
+    >
+      {children}
+    </AppShell>
   );
 }
