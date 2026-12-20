@@ -27,6 +27,8 @@ export const PERMISSIONS = {
   "audit.view": ["bom"], // logs, integrations, API contracts restricted to sole super-admin
   "kds.view": ["owner", "bom", "supervisor", "staff"],
   "kds.transition": ["bom", "supervisor", "staff"],
+  "kds.reports": ["owner", "bom", "supervisor"],
+  "kds.manage": ["bom", "supervisor"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;
