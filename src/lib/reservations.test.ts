@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { formatDateTime } from "./format";
+import { getLineBranchConfig } from "./line";
+import { can } from "./permissions";
 import {
   bangkokDayRange,
   buildLineReservationMessage,
@@ -6,6 +9,7 @@ import {
   isActiveReservationStatus,
   isDuplicateReservationWindow,
   parseBangkokDateTime,
+  seatingZonesForBranch,
 } from "./reservations";
 
 describe("reservations helpers", () => {
@@ -65,5 +69,36 @@ describe("reservations helpers", () => {
       partySize: 2,
     });
     expect(reminderMsg).toContain("แจ้งเตือนใกล้ถึงเวลานัด");
+  });
+
+  it("formats reservation timestamps in Asia/Bangkok timezone and isolates branch LINE/zones/RBAC", () => {
+    // 2026-12-20T12:00:00Z must render as 19:00 Bangkok time, never 12:00 UTC
+    expect(formatDateTime(new Date("2026-12-20T12:00:00.000Z"))).toContain("19:00");
+
+    // Branch LINE configs must never fall back to central LINE_CHANNEL_ACCESS_TOKEN
+    const prevCentral = process.env.LINE_CHANNEL_ACCESS_TOKEN;
+    const prevGarden = process.env.LINE_GARDEN_CHANNEL_ACCESS_TOKEN;
+    try {
+      process.env.LINE_CHANNEL_ACCESS_TOKEN = "central-oa-token";
+      delete process.env.LINE_GARDEN_CHANNEL_ACCESS_TOKEN;
+      expect(getLineBranchConfig("garden").channelAccessToken).toBeUndefined();
+    } finally {
+      if (prevCentral === undefined) delete process.env.LINE_CHANNEL_ACCESS_TOKEN;
+      else process.env.LINE_CHANNEL_ACCESS_TOKEN = prevCentral;
+      if (prevGarden === undefined) delete process.env.LINE_GARDEN_CHANNEL_ACCESS_TOKEN;
+      else process.env.LINE_GARDEN_CHANNEL_ACCESS_TOKEN = prevGarden;
+    }
+
+    // Owner is read-only on reservations and KDS
+    expect(can("owner", "reservations.view")).toBe(true);
+    expect(can("owner", "reservations.manage")).toBe(false);
+    expect(can("staff", "reservations.manage")).toBe(true);
+    expect(can("staff", "kds.manage")).toBe(false);
+    expect(can("supervisor", "kds.manage")).toBe(true);
+
+    // Branch-scoped seating zones do not mix branches
+    expect(seatingZonesForBranch("GARDEN")).toContain("บ้านปิติ (Baan Piti)");
+    expect(seatingZonesForBranch("GARDEN")).not.toContain("ห้องแอร์ (Ratchayothin)");
+    expect(seatingZonesForBranch("RATCHAYOTHIN")).toContain("ห้องแอร์ (Ratchayothin)");
   });
 });

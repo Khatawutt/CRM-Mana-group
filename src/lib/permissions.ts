@@ -19,7 +19,8 @@ export const PERMISSIONS = {
   "users.manage": ["bom"], // sole super-admin account (brand.ops@manabkk.com)
   "campaigns.manage": ["owner", "bom"],
   "coupons.redeem": ["bom", "supervisor", "staff"],
-  "reservations.manage": ["owner", "bom", "supervisor", "staff"],
+  "reservations.view": ["owner", "bom", "supervisor", "staff"],
+  "reservations.manage": ["bom", "supervisor", "staff"],
   "catering.manage": ["owner", "bom", "supervisor"],
   "feedback.manage": ["owner", "bom", "supervisor"],
   "automation.manage": ["bom"],

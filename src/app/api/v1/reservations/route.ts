@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { branches, DEPOSIT_STATUSES, reservations } from "@/db/schema";
 import { verifyApiKey } from "@/lib/api-auth";
-import { verifyIntegrationKey } from "@/lib/kds-auth";
+import { authorizeBranchQueueKey } from "@/lib/kds-auth";
 import { findByPhone } from "@/lib/customers";
 import { isValidThaiMobile, normalizePhone } from "@/lib/format";
 import { logAudit } from "@/lib/audit";
@@ -42,9 +42,14 @@ export async function POST(request: Request) {
 
   const branchCode = parsed.data.branchCode.toUpperCase();
   const hasPosKey = verifyApiKey(request.headers.get("x-api-key"));
-  const hasIntegrationKey = verifyIntegrationKey(request.headers.get("x-integration-key"), branchCode);
-  if (!hasPosKey && !hasIntegrationKey) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasPosKey) {
+    const keyAuth = authorizeBranchQueueKey(request.headers.get("x-integration-key"), branchCode);
+    if (keyAuth === "forbidden") {
+      return NextResponse.json({ error: "Branch key mismatch" }, { status: 403 });
+    }
+    if (keyAuth !== "authorized") {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
   }
 
   const phone = normalizePhone(parsed.data.phone);
@@ -97,26 +102,47 @@ export async function POST(request: Request) {
 
   const member = await findByPhone(phone);
   const depositAmountSatang = Math.round((parsed.data.depositAmountBaht ?? 0) * 100);
-  const [created] = await db
-    .insert(reservations)
-    .values({
-      customerId: member?.id ?? null,
-      branchId: branch.id,
-      externalCode: parsed.data.externalCode ?? null,
-      guestName: parsed.data.guestName,
-      phone,
-      partySize: parsed.data.partySize,
-      reservedFor: reservedForDate,
-      timeSlot: parsed.data.timeSlot ?? null,
-      seatingZone: parsed.data.seatingZone ?? null,
-      tableNo: parsed.data.tableNo ?? null,
-      depositStatus: parsed.data.depositStatus ?? "none",
-      depositAmountSatang,
-      status: parsed.data.status ?? "confirmed",
-      source: parsed.data.source ?? "api",
-      note: parsed.data.note ?? null,
-    })
-    .returning({ id: reservations.id });
+  let created: { id: number };
+  try {
+    [created] = await db
+      .insert(reservations)
+      .values({
+        customerId: member?.id ?? null,
+        branchId: branch.id,
+        externalCode: parsed.data.externalCode ?? null,
+        guestName: parsed.data.guestName,
+        phone,
+        partySize: parsed.data.partySize,
+        reservedFor: reservedForDate,
+        timeSlot: parsed.data.timeSlot ?? null,
+        seatingZone: parsed.data.seatingZone ?? null,
+        tableNo: parsed.data.tableNo ?? null,
+        depositStatus: parsed.data.depositStatus ?? "none",
+        depositAmountSatang,
+        status: parsed.data.status ?? "confirmed",
+        source: parsed.data.source ?? "api",
+        note: parsed.data.note ?? null,
+      })
+      .returning({ id: reservations.id });
+  } catch (error) {
+    const err = error as { code?: string; cause?: { code?: string } };
+    if ((err.code === "23505" || err.cause?.code === "23505") && parsed.data.externalCode) {
+      const [existingByCode] = await db
+        .select({ id: reservations.id, status: reservations.status })
+        .from(reservations)
+        .where(and(eq(reservations.branchId, branch.id), eq(reservations.externalCode, parsed.data.externalCode)))
+        .limit(1);
+      if (existingByCode) {
+        return NextResponse.json({
+          ok: true,
+          duplicate: true,
+          reservationId: existingByCode.id,
+          status: existingByCode.status,
+        });
+      }
+    }
+    throw error;
+  }
 
   await logAudit({
     userId: null,

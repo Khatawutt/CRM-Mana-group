@@ -27,11 +27,12 @@ import {
 } from "@/lib/reservations";
 import { CreateReservationForm } from "./forms";
 import {
-  notifyKitchenStartAction,
-  sendReservationLineNotificationAction,
-  updateReservationDetailsAction,
-  updateReservationStatusAction,
-} from "./actions";
+  NotifyKitchenButton,
+  ReservationLineNotifyButtons,
+  ReservationStatusButton,
+} from "./action-buttons";
+import { updateReservationDetailsAction } from "./actions";
+import { getLineBranchConfig, isLineBranchConnected, resolveLineBranchSlug } from "@/lib/line";
 
 const STATUS_STYLE: Record<string, string> = {
   pending: "bg-amber-100 text-amber-900",
@@ -61,7 +62,9 @@ export default async function ReservationsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const user = await requirePagePermission("reservations.manage");
+  const user = await requirePagePermission("reservations.view");
+  const canManageReservations = can(user.role, "reservations.manage");
+  const canTransitionKds = can(user.role, "kds.transition");
   const sp = await searchParams;
   const range = sp.range === "today" || sp.range === "tomorrow" ? sp.range : "all";
   const branchParam = sp.branch && /^\d+$/.test(sp.branch) ? Number(sp.branch) : null;
@@ -71,10 +74,16 @@ export default async function ReservationsPage({
   const slotParam = sp.slot && sp.slot !== "all" ? sp.slot : null;
   const q = (sp.q ?? "").trim().toLowerCase();
 
-  const allBranches = await db
+  const allBranchesRaw = await db
     .select({ id: branches.id, code: branches.code, name: branches.name })
     .from(branches)
     .orderBy(asc(branches.id));
+  const allBranches = allBranchesRaw.map((b) => {
+    const slug = resolveLineBranchSlug(b.code);
+    const lineConnected = slug ? isLineBranchConnected(getLineBranchConfig(slug)) : false;
+    return { ...b, lineConnected };
+  });
+  const branchLineConnectedMap = new Map(allBranches.map((b) => [b.id, b.lineConnected]));
   const bName = (id: number) => allBranches.find((b) => b.id === id)?.name.replace("MANA ", "") ?? "—";
   const full = can(user.role, "customer.viewFull");
 
@@ -261,7 +270,9 @@ export default async function ReservationsPage({
         </div>
       </section>
 
-      <CreateReservationForm branches={allBranches} lockedBranchId={user.branchId} />
+      {canManageReservations && (
+        <CreateReservationForm branches={allBranches} lockedBranchId={user.branchId} />
+      )}
 
       {/* Filter bar */}
       <section className="card space-y-3 p-4">
@@ -329,6 +340,7 @@ export default async function ReservationsPage({
             const visits = res.customerId ? (visitMap.get(res.customerId) ?? 0) : 0;
             const kdsTicket = res.externalCode ? kdsMap.get(`${res.branchId}:${res.externalCode}`) : undefined;
             const depositBaht = Math.round((res.depositAmountSatang ?? 0) / 100);
+            const branchLineConnected = branchLineConnectedMap.get(res.branchId) ?? false;
 
             return (
               <article key={res.id} className="card space-y-3 p-4">
@@ -397,33 +409,40 @@ export default async function ReservationsPage({
                       </Link>
                       <span className="chip bg-white text-[11px]">{KDS_STATUS_LABEL[kdsTicket.status]}</span>
                     </div>
-                    {res.status === "seated" && (kdsTicket.status === "new" || kdsTicket.status === "acknowledged") && (
-                      <form action={notifyKitchenStartAction}>
-                        <input type="hidden" name="kdsEventId" value={kdsTicket.id} />
-                        <input type="hidden" name="reservationId" value={res.id} />
-                        <button className="btn-primary w-full text-xs">แจ้งครัวเริ่มทำอาหาร</button>
-                      </form>
+                    {canTransitionKds && res.status === "seated" && (kdsTicket.status === "new" || kdsTicket.status === "acknowledged") && (
+                      <NotifyKitchenButton
+                        kdsEventId={kdsTicket.id}
+                        reservationId={res.id}
+                        className="btn-primary w-full text-xs"
+                      />
                     )}
                   </div>
                 )}
 
                 {/* Inline Table & Deposit */}
-                <form action={updateReservationDetailsAction} className="grid grid-cols-12 gap-2 border-t border-line pt-3">
-                  <input type="hidden" name="id" value={res.id} />
-                  <input
-                    name="tableNo"
-                    defaultValue={res.tableNo ?? ""}
-                    placeholder="เลขโต๊ะ"
-                    aria-label="หมายเลขโต๊ะ"
-                    className="input col-span-4 py-1.5 text-sm"
-                  />
-                  <select name="depositStatus" defaultValue={res.depositStatus} className="input col-span-5 py-1.5 text-sm">
-                    {DEPOSIT_STATUSES.map((ds) => (
-                      <option key={ds} value={ds}>{DEPOSIT_STATUS_LABEL[ds]}</option>
-                    ))}
-                  </select>
-                  <button className="btn-ghost col-span-3 px-2 py-1.5 text-xs">บันทึก</button>
-                </form>
+                {canManageReservations ? (
+                  <form action={updateReservationDetailsAction} className="grid grid-cols-12 gap-2 border-t border-line pt-3">
+                    <input type="hidden" name="id" value={res.id} />
+                    <input
+                      name="tableNo"
+                      defaultValue={res.tableNo ?? ""}
+                      placeholder="เลขโต๊ะ"
+                      aria-label="หมายเลขโต๊ะ"
+                      className="input col-span-4 py-1.5 text-sm"
+                    />
+                    <select name="depositStatus" defaultValue={res.depositStatus} className="input col-span-5 py-1.5 text-sm">
+                      {DEPOSIT_STATUSES.map((ds) => (
+                        <option key={ds} value={ds}>{DEPOSIT_STATUS_LABEL[ds]}</option>
+                      ))}
+                    </select>
+                    <button className="btn-ghost col-span-3 px-2 py-1.5 text-xs">บันทึก</button>
+                  </form>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3 text-xs text-muted">
+                    {res.tableNo && <span>โต๊ะ: {res.tableNo}</span>}
+                    <span className={`chip ${DEPOSIT_STYLE[res.depositStatus] ?? ""}`}>{DEPOSIT_STATUS_LABEL[res.depositStatus]}</span>
+                  </div>
+                )}
                 {depositBaht > 0 && (
                   <p className="text-xs text-muted">
                     มัดจำ: <span className={`chip ${DEPOSIT_STYLE[res.depositStatus] ?? ""}`}>{DEPOSIT_STATUS_LABEL[res.depositStatus]} ฿{depositBaht.toLocaleString("th-TH")}</span>
@@ -431,46 +450,55 @@ export default async function ReservationsPage({
                 )}
 
                 {/* Touch-friendly Quick Actions */}
-                <div className="flex flex-wrap gap-2 border-t border-line pt-3">
-                  {res.status === "pending" && (
-                    <form action={updateReservationStatusAction} className="flex-1">
-                      <input type="hidden" name="id" value={res.id} />
-                      <input type="hidden" name="status" value="confirmed" />
-                      <button className="btn-primary w-full text-xs">ยืนยัน</button>
-                    </form>
-                  )}
-                  {res.status === "confirmed" && (
-                    <form action={updateReservationStatusAction} className="flex-1">
-                      <input type="hidden" name="id" value={res.id} />
-                      <input type="hidden" name="status" value="seated" />
-                      <button className="btn-accent w-full text-xs">เช็กอิน (นั่งแล้ว)</button>
-                    </form>
-                  )}
-                  {res.status === "seated" && (
-                    <form action={updateReservationStatusAction} className="flex-1">
-                      <input type="hidden" name="id" value={res.id} />
-                      <input type="hidden" name="status" value="completed" />
-                      <button className="btn-primary w-full text-xs">เสร็จสิ้น</button>
-                    </form>
-                  )}
-                  {(res.status === "pending" || res.status === "confirmed") && (
-                    <>
-                      <form action={updateReservationStatusAction}>
-                        <input type="hidden" name="id" value={res.id} />
-                        <input type="hidden" name="status" value="no_show" />
-                        <button className="btn-ghost px-3 text-xs text-danger">No-show</button>
-                      </form>
-                      <form action={updateReservationStatusAction}>
-                        <input type="hidden" name="id" value={res.id} />
-                        <input type="hidden" name="status" value="cancelled" />
-                        <button className="btn-ghost px-3 text-xs text-muted">ยกเลิก</button>
-                      </form>
-                    </>
-                  )}
-                </div>
+                {canManageReservations && (
+                  <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+                    {res.status === "pending" && (
+                      <ReservationStatusButton
+                        id={res.id}
+                        status="confirmed"
+                        label="ยืนยัน"
+                        className="btn-primary flex-1 text-xs"
+                      />
+                    )}
+                    {res.status === "confirmed" && (
+                      <ReservationStatusButton
+                        id={res.id}
+                        status="seated"
+                        label="เช็กอิน (นั่งแล้ว)"
+                        className="btn-accent flex-1 text-xs"
+                      />
+                    )}
+                    {res.status === "seated" && (
+                      <ReservationStatusButton
+                        id={res.id}
+                        status="completed"
+                        label="เสร็จสิ้น"
+                        className="btn-primary flex-1 text-xs"
+                      />
+                    )}
+                    {(res.status === "pending" || res.status === "confirmed") && (
+                      <>
+                        <ReservationStatusButton
+                          id={res.id}
+                          status="no_show"
+                          label="No-show"
+                          confirmMessage={`ยืนยันบันทึก "${res.guestName}" เป็น No-show หรือไม่? (คิวครัว Pre-order ที่เชื่อมไว้จะถูกยกเลิกด้วย)`}
+                          className="btn-ghost px-3 text-xs text-danger"
+                        />
+                        <ReservationStatusButton
+                          id={res.id}
+                          status="cancelled"
+                          label="ยกเลิก"
+                          confirmMessage={`ยืนยันยกเลิกการจองของ "${res.guestName}" หรือไม่? (คิวครัว Pre-order ที่เชื่อมไว้จะถูกยกเลิกด้วย)`}
+                          className="btn-ghost px-3 text-xs text-muted"
+                        />
+                      </>
+                    )}
+                  </div>
+                )}
 
                 {/* Member Visit + LINE OA buttons */}
-                {(res.customerId || lineId || res.lineNotifiedAt) && (
+                {(res.customerId || (lineId && branchLineConnected && canManageReservations) || res.lineNotifiedAt) && (
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     {res.customerId && (res.status === "seated" || res.status === "completed") && (
                       <Link
@@ -480,19 +508,8 @@ export default async function ReservationsPage({
                         บันทึกยอด / แต้ม →
                       </Link>
                     )}
-                    {lineId && (res.status === "pending" || res.status === "confirmed") && (
-                      <>
-                        <form action={sendReservationLineNotificationAction}>
-                          <input type="hidden" name="id" value={res.id} />
-                          <input type="hidden" name="type" value="confirmed" />
-                          <button className="btn-ghost min-h-[38px] px-3 py-1 text-xs text-emerald">ส่ง LINE ยืนยัน</button>
-                        </form>
-                        <form action={sendReservationLineNotificationAction}>
-                          <input type="hidden" name="id" value={res.id} />
-                          <input type="hidden" name="type" value="reminder" />
-                          <button className="btn-ghost min-h-[38px] px-3 py-1 text-xs text-amber-800">เตือนก่อนนัด</button>
-                        </form>
-                      </>
+                    {canManageReservations && lineId && branchLineConnected && (res.status === "pending" || res.status === "confirmed") && (
+                      <ReservationLineNotifyButtons id={res.id} />
                     )}
                     {res.lineNotifiedAt && (
                       <span className="text-[11px] text-muted">LINE ล่าสุด {formatDateTime(res.lineNotifiedAt)}</span>
@@ -525,6 +542,7 @@ export default async function ReservationsPage({
               const visits = res.customerId ? (visitMap.get(res.customerId) ?? 0) : 0;
               const kdsTicket = res.externalCode ? kdsMap.get(`${res.branchId}:${res.externalCode}`) : undefined;
               const depositBaht = Math.round((res.depositAmountSatang ?? 0) / 100);
+              const branchLineConnected = branchLineConnectedMap.get(res.branchId) ?? false;
 
               return (
                 <tr key={res.id} className="align-top">
@@ -537,22 +555,26 @@ export default async function ReservationsPage({
                   <td className="td text-xs">
                     <p className="text-sm font-medium">{bName(res.branchId)}</p>
                     {res.seatingZone && <p className="text-muted">{res.seatingZone}</p>}
-                    <form action={updateReservationDetailsAction} className="mt-1.5 flex flex-wrap items-center gap-1">
-                      <input type="hidden" name="id" value={res.id} />
-                      <input
-                        name="tableNo"
-                        defaultValue={res.tableNo ?? ""}
-                        placeholder="โต๊ะ"
-                        aria-label="หมายเลขโต๊ะ"
-                        className="input w-16 py-0.5 sm:text-xs"
-                      />
-                      <select name="depositStatus" defaultValue={res.depositStatus} className="input w-auto py-0.5 sm:text-[11px]">
-                        {DEPOSIT_STATUSES.map((ds) => (
-                          <option key={ds} value={ds}>{DEPOSIT_STATUS_LABEL[ds]}</option>
-                        ))}
-                      </select>
-                      <button className="btn-ghost px-2 py-0.5 text-[11px]">บันทึก</button>
-                    </form>
+                    {canManageReservations ? (
+                      <form action={updateReservationDetailsAction} className="mt-1.5 flex flex-wrap items-center gap-1">
+                        <input type="hidden" name="id" value={res.id} />
+                        <input
+                          name="tableNo"
+                          defaultValue={res.tableNo ?? ""}
+                          placeholder="โต๊ะ"
+                          aria-label="หมายเลขโต๊ะ"
+                          className="input w-16 py-0.5 sm:text-xs"
+                        />
+                        <select name="depositStatus" defaultValue={res.depositStatus} className="input w-auto py-0.5 sm:text-[11px]">
+                          {DEPOSIT_STATUSES.map((ds) => (
+                            <option key={ds} value={ds}>{DEPOSIT_STATUS_LABEL[ds]}</option>
+                          ))}
+                        </select>
+                        <button className="btn-ghost px-2 py-0.5 text-[11px]">บันทึก</button>
+                      </form>
+                    ) : (
+                      res.tableNo && <p className="mt-1 text-muted">โต๊ะ {res.tableNo}</p>
+                    )}
                     <div className="mt-1 flex items-center gap-1.5">
                       <span className={`chip text-[10px] ${DEPOSIT_STYLE[res.depositStatus] ?? ""}`}>
                         {DEPOSIT_STATUS_LABEL[res.depositStatus]}
@@ -609,14 +631,14 @@ export default async function ReservationsPage({
                             {KDS_STATUS_LABEL[kdsTicket.status]}
                           </span>
                         </div>
-                        {res.status === "seated" && (kdsTicket.status === "new" || kdsTicket.status === "acknowledged") && (
-                          <form action={notifyKitchenStartAction} className="mt-1">
-                            <input type="hidden" name="kdsEventId" value={kdsTicket.id} />
-                            <input type="hidden" name="reservationId" value={res.id} />
-                            <button className="rounded bg-emerald px-2 py-0.5 text-[11px] font-medium text-ivory hover:opacity-90">
-                              แจ้งครัวเริ่มทำอาหาร
-                            </button>
-                          </form>
+                        {canTransitionKds && res.status === "seated" && (kdsTicket.status === "new" || kdsTicket.status === "acknowledged") && (
+                          <div className="mt-1">
+                            <NotifyKitchenButton
+                              kdsEventId={kdsTicket.id}
+                              reservationId={res.id}
+                              className="rounded bg-emerald px-2 py-0.5 text-[11px] font-medium text-ivory hover:opacity-90 disabled:opacity-50"
+                            />
+                          </div>
                         )}
                       </div>
                     )}
@@ -629,45 +651,46 @@ export default async function ReservationsPage({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className={`chip ${STATUS_STYLE[res.status] ?? ""}`}>{RESERVATION_STATUS_LABEL[res.status]}</span>
 
-                      {res.status === "pending" && (
-                        <form action={updateReservationStatusAction}>
-                          <input type="hidden" name="id" value={res.id} />
-                          <input type="hidden" name="status" value="confirmed" />
-                          <button className="rounded bg-emerald px-2.5 py-1 text-xs font-medium text-ivory hover:opacity-90">
-                            ยืนยัน
-                          </button>
-                        </form>
+                      {canManageReservations && res.status === "pending" && (
+                        <ReservationStatusButton
+                          id={res.id}
+                          status="confirmed"
+                          label="ยืนยัน"
+                          className="rounded bg-emerald px-2.5 py-1 text-xs font-medium text-ivory hover:opacity-90 disabled:opacity-50"
+                        />
                       )}
-                      {res.status === "confirmed" && (
-                        <form action={updateReservationStatusAction}>
-                          <input type="hidden" name="id" value={res.id} />
-                          <input type="hidden" name="status" value="seated" />
-                          <button className="rounded bg-terracotta-700 px-2.5 py-1 text-xs font-medium text-white hover:opacity-90">
-                            เช็กอิน (นั่งแล้ว)
-                          </button>
-                        </form>
+                      {canManageReservations && res.status === "confirmed" && (
+                        <ReservationStatusButton
+                          id={res.id}
+                          status="seated"
+                          label="เช็กอิน (นั่งแล้ว)"
+                          className="rounded bg-terracotta-700 px-2.5 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+                        />
                       )}
-                      {res.status === "seated" && (
-                        <form action={updateReservationStatusAction}>
-                          <input type="hidden" name="id" value={res.id} />
-                          <input type="hidden" name="status" value="completed" />
-                          <button className="rounded bg-emerald px-2.5 py-1 text-xs font-medium text-ivory hover:opacity-90">
-                            เสร็จสิ้น
-                          </button>
-                        </form>
+                      {canManageReservations && res.status === "seated" && (
+                        <ReservationStatusButton
+                          id={res.id}
+                          status="completed"
+                          label="เสร็จสิ้น"
+                          className="rounded bg-emerald px-2.5 py-1 text-xs font-medium text-ivory hover:opacity-90 disabled:opacity-50"
+                        />
                       )}
-                      {(res.status === "pending" || res.status === "confirmed") && (
+                      {canManageReservations && (res.status === "pending" || res.status === "confirmed") && (
                         <>
-                          <form action={updateReservationStatusAction}>
-                            <input type="hidden" name="id" value={res.id} />
-                            <input type="hidden" name="status" value="no_show" />
-                            <button className="btn-ghost px-2 py-1 text-xs text-danger">No-show</button>
-                          </form>
-                          <form action={updateReservationStatusAction}>
-                            <input type="hidden" name="id" value={res.id} />
-                            <input type="hidden" name="status" value="cancelled" />
-                            <button className="btn-ghost px-2 py-1 text-xs text-muted">ยกเลิก</button>
-                          </form>
+                          <ReservationStatusButton
+                            id={res.id}
+                            status="no_show"
+                            label="No-show"
+                            confirmMessage={`ยืนยันบันทึก "${res.guestName}" เป็น No-show หรือไม่? (คิวครัว Pre-order ที่เชื่อมไว้จะถูกยกเลิกด้วย)`}
+                            className="btn-ghost px-2 py-1 text-xs text-danger disabled:opacity-50"
+                          />
+                          <ReservationStatusButton
+                            id={res.id}
+                            status="cancelled"
+                            label="ยกเลิก"
+                            confirmMessage={`ยืนยันยกเลิกการจองของ "${res.guestName}" หรือไม่? (คิวครัว Pre-order ที่เชื่อมไว้จะถูกยกเลิกด้วย)`}
+                            className="btn-ghost px-2 py-1 text-xs text-muted disabled:opacity-50"
+                          />
                         </>
                       )}
                     </div>
@@ -681,23 +704,8 @@ export default async function ReservationsPage({
                           บันทึกยอด / แต้ม →
                         </Link>
                       )}
-                      {lineId && (res.status === "pending" || res.status === "confirmed") && (
-                        <>
-                          <form action={sendReservationLineNotificationAction}>
-                            <input type="hidden" name="id" value={res.id} />
-                            <input type="hidden" name="type" value="confirmed" />
-                            <button className="rounded border border-line bg-white px-2 py-0.5 text-emerald hover:bg-ivory">
-                              ส่ง LINE ยืนยัน
-                            </button>
-                          </form>
-                          <form action={sendReservationLineNotificationAction}>
-                            <input type="hidden" name="id" value={res.id} />
-                            <input type="hidden" name="type" value="reminder" />
-                            <button className="rounded border border-line bg-white px-2 py-0.5 text-amber-800 hover:bg-ivory">
-                              เตือนก่อนนัด
-                            </button>
-                          </form>
-                        </>
+                      {canManageReservations && lineId && branchLineConnected && (res.status === "pending" || res.status === "confirmed") && (
+                        <ReservationLineNotifyButtons id={res.id} compact />
                       )}
                       {res.lineNotifiedAt && (
                         <span className="text-muted">LINE ล่าสุด {formatDateTime(res.lineNotifiedAt)}</span>

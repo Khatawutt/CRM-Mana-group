@@ -11,10 +11,14 @@ import {
 import { can } from "./permissions";
 
 describe("kds legacy bridge helpers", () => {
-  it("provides default Ratchayothin Sheets & Apps Script URLs", () => {
-    const ratch = getLegacyKdsBranchConfig("RATCHAYOTHIN");
-    expect(ratch.scriptUrl).toContain("script.google.com/macros/s/");
-    expect(ratch.sheetUrl).toContain("docs.google.com/spreadsheets/d/");
+  it("provides default Ratchayothin Sheets & Apps Script URLs only in production mode", () => {
+    const prodRatch = getLegacyKdsBranchConfig("RATCHAYOTHIN", true);
+    expect(prodRatch.scriptUrl).toContain("script.google.com/macros/s/");
+    expect(prodRatch.sheetUrl).toContain("docs.google.com/spreadsheets/d/");
+
+    const devRatch = getLegacyKdsBranchConfig("RATCHAYOTHIN", false);
+    expect(devRatch.scriptUrl).toBeNull();
+    expect(devRatch.sheetUrl).toBeNull();
   });
 
   it("translates Apps Script sales closing errors to Thai", () => {

@@ -24,6 +24,8 @@ import {
   parseBangkokDateTime,
 } from "@/lib/reservations";
 import { transitionQueueStatus } from "@/lib/kds-queue";
+import { canMutateQueue } from "@/lib/kds-auth";
+import { can } from "@/lib/permissions";
 
 export type ReservationState = { error?: string; ok?: string; duplicateDetected?: boolean } | null;
 
@@ -231,7 +233,12 @@ export async function updateReservationStatusAction(fd: FormData) {
   });
 
   // Auto-sync KDS: cancel linked active pre-order ticket when booking is cancelled or no_show
-  if ((status === "cancelled" || status === "no_show") && existing.externalCode) {
+  if (
+    (status === "cancelled" || status === "no_show") &&
+    existing.externalCode &&
+    can(user.role, "kds.transition") &&
+    canMutateQueue(user.role, user.branchId, existing.branchId)
+  ) {
     const cancelledTickets = await db
       .update(kdsQueueEvents)
       .set({ status: "cancelled", updatedAt: new Date() })
@@ -291,14 +298,14 @@ export async function updateReservationDetailsAction(fd: FormData) {
 }
 
 export async function notifyKitchenStartAction(fd: FormData) {
-  const user = await requirePermission("reservations.manage");
+  const user = await requirePermission("kds.transition");
   const kdsEventId = Number(fd.get("kdsEventId"));
   const reservationId = Number(fd.get("reservationId"));
   if (!kdsEventId) return;
 
   const [ticket] = await db.select().from(kdsQueueEvents).where(eq(kdsQueueEvents.id, kdsEventId));
   if (!ticket) return;
-  if (user.branchId && ticket.branchId !== user.branchId) return;
+  if (!canMutateQueue(user.role, user.branchId, ticket.branchId)) return;
 
   const next = transitionQueueStatus(ticket.status, "prepare");
   if (!next) return;
@@ -321,16 +328,27 @@ export async function notifyKitchenStartAction(fd: FormData) {
   revalidatePath("/kds");
 }
 
-export async function sendReservationLineNotificationAction(fd: FormData) {
-  const user = await requirePermission("reservations.manage");
+export async function sendReservationLineNotificationAction(
+  fd: FormData,
+): Promise<{ ok?: string; error?: string }> {
+  let user: CurrentUser;
+  try {
+    user = await requirePermission("reservations.manage");
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
   const id = Number(fd.get("id"));
   const type = fd.get("type") === "reminder" ? "reminder" : "confirmed";
-  if (!id) return;
+  if (!id) return { error: "ไม่พบรหัสการจอง" };
 
   const [existing] = await db.select().from(reservations).where(eq(reservations.id, id));
-  if (!existing) return;
-  if (user.branchId && existing.branchId !== user.branchId) return;
+  if (!existing) return { error: "ไม่พบรายการจองนี้" };
+  if (user.branchId && existing.branchId !== user.branchId) return { error: "ไม่มีสิทธิ์จัดการสาขานี้" };
 
-  await sendLineForReservation(id, type, user.id);
+  const sent = await sendLineForReservation(id, type, user.id);
   revalidatePath("/reservations");
+  if (!sent) {
+    return { error: "ส่ง LINE ไม่สำเร็จ (สาขายังไม่ได้เชื่อม Token หรือสมาชิกยังไม่ผูก LINE)" };
+  }
+  return { ok: type === "reminder" ? "ส่งข้อความเตือนก่อนนัดทาง LINE แล้ว" : "ส่งข้อความยืนยันทาง LINE แล้ว" };
 }

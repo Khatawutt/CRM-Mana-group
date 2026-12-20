@@ -15,12 +15,22 @@ export const KDS_STATUS_LABEL: Record<KdsQueueStatus, string> = {
   cancelled: "คิวครัวยกเลิก",
 };
 
+export const SEATING_ZONES_BY_BRANCH: Record<string, readonly string[]> = {
+  GARDEN: ["บ้านปิติ (Baan Piti)", "Mana Garden Cafe", "Outdoor Zone"],
+  RATCHAYOTHIN: ["ห้องแอร์ (Ratchayothin)", "โซนหน้าร้าน (Ratchayothin)"],
+};
+
 export const SEATING_ZONES = [
   "บ้านปิติ (Baan Piti)",
   "Mana Garden Cafe",
   "Outdoor Zone",
   "ห้องแอร์ (Ratchayothin)",
 ] as const;
+
+export function seatingZonesForBranch(branchCode: string | null | undefined): readonly string[] {
+  const code = (branchCode ?? "").trim().toUpperCase();
+  return SEATING_ZONES_BY_BRANCH[code] ?? SEATING_ZONES;
+}
 
 export const COMMON_TIME_SLOTS = [
   "11:00 - 13:00",

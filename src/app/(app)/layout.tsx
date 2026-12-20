@@ -18,7 +18,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     can(user.role, "customer.create") && { href: "/customers/new", label: "สมัครสมาชิก" },
     can(user.role, "points.redeem") && { href: "/redeem", label: "แลกแต้ม" },
     { href: "/membership", label: "Membership" },
-    can(user.role, "reservations.manage") && { href: "/reservations", label: "Reservations" },
+    can(user.role, "reservations.view") && { href: "/reservations", label: "Reservations" },
     can(user.role, "catering.manage") && { href: "/catering", label: "Catering" },
     can(user.role, "campaigns.manage") && { href: "/campaigns", label: "Campaigns" },
     can(user.role, "feedback.manage") && { href: "/feedback", label: "Feedback" },

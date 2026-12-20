@@ -87,6 +87,7 @@ describe("queue transition guards", () => {
     expect(transitionQueueStatus("new", "acknowledge")).toBe("acknowledged");
     expect(transitionQueueStatus("new", "prepare")).toBe("preparing");
     expect(transitionQueueStatus("preparing", "ready")).toBe("ready");
+    expect(transitionQueueStatus("preparing", "done")).toBe("done");
     expect(transitionQueueStatus("ready", "done")).toBe("done");
     expect(transitionQueueStatus("new", "ready")).toBeNull();
     expect(transitionQueueStatus("done", "cancel")).toBeNull();

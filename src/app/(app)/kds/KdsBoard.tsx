@@ -428,7 +428,10 @@ export function KdsBoard({
     const initial = setTimeout(() => {
       void fetchAllQueues();
     }, 0);
-    const poll = setInterval(() => void fetchAllQueues(), POLL_INTERVAL_MS);
+    const poll = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      void fetchAllQueues();
+    }, POLL_INTERVAL_MS);
     const tick = setInterval(() => setNowMs(Date.now()), 15_000);
     return () => {
       clearTimeout(initial);
@@ -464,7 +467,12 @@ export function KdsBoard({
           body: JSON.stringify({ action, expectedStatus: event.status }),
         });
         if (res.status === 409) {
-          setErrorMessage("สถานะคิวถูกเปลี่ยนโดยเครื่องอื่นแล้ว กำลังซิงก์ข้อมูลล่าสุด...");
+          const body = (await res.json().catch(() => ({}))) as { error?: string; currentStatus?: string };
+          if (body.error === "INVALID_TRANSITION") {
+            setErrorMessage(`ไม่สามารถเปลี่ยนสถานะคิวนี้ได้ (สถานะปัจจุบัน: ${body.currentStatus ?? event.status})`);
+          } else {
+            setErrorMessage("สถานะคิวถูกเปลี่ยนโดยเครื่องอื่นแล้ว กำลังซิงก์ข้อมูลล่าสุด...");
+          }
           await fetchAllQueues();
           return;
         }
@@ -1196,7 +1204,7 @@ export function KdsBoard({
                           ✓ เสร็จสิ้น
                         </button>
                       )}
-                      {canTransition && !isFinished && (
+                      {canManage && !isFinished && (
                         <button
                           type="button"
                           disabled={busy}

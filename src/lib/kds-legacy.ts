@@ -10,27 +10,24 @@ const DEFAULT_RATCH_SCRIPT_URL =
 const DEFAULT_RATCH_SHEET_URL =
   "https://docs.google.com/spreadsheets/d/1cqtqFcxvCM_l6aZpkscfP76ndsg5RyM7Qv92-Qmb_EU/edit?gid=1306309405#gid=1306309405";
 
-export function getLegacyKdsBranchConfig(branchCode: string): LegacyKdsBranchConfig {
+export function getLegacyKdsBranchConfig(
+  branchCode: string,
+  prodMode = process.env.NEXT_PUBLIC_APP_MODE === "production",
+): LegacyKdsBranchConfig {
   const code = branchCode.trim().toUpperCase();
   if (code === "RATCHAYOTHIN") {
     return {
       branchCode: code,
-      scriptUrl: process.env.KDS_LEGACY_SCRIPT_URL_RATCHAYOTHIN?.trim() || DEFAULT_RATCH_SCRIPT_URL,
-      sheetUrl: process.env.KDS_SHEET_URL_RATCHAYOTHIN?.trim() || DEFAULT_RATCH_SHEET_URL,
-      actionToken:
-        process.env.KDS_ACTION_TOKEN_RATCHAYOTHIN?.trim() ||
-        process.env.KDS_ACTION_TOKEN?.trim() ||
-        null,
+      scriptUrl: process.env.KDS_LEGACY_SCRIPT_URL_RATCHAYOTHIN?.trim() || (prodMode ? DEFAULT_RATCH_SCRIPT_URL : null),
+      sheetUrl: process.env.KDS_SHEET_URL_RATCHAYOTHIN?.trim() || (prodMode ? DEFAULT_RATCH_SHEET_URL : null),
+      actionToken: process.env.KDS_ACTION_TOKEN_RATCHAYOTHIN?.trim() || null,
     };
   }
   return {
     branchCode: code,
     scriptUrl: process.env[`KDS_LEGACY_SCRIPT_URL_${code}`]?.trim() || null,
     sheetUrl: process.env[`KDS_SHEET_URL_${code}`]?.trim() || null,
-    actionToken:
-      process.env[`KDS_ACTION_TOKEN_${code}`]?.trim() ||
-      process.env.KDS_ACTION_TOKEN?.trim() ||
-      null,
+    actionToken: process.env[`KDS_ACTION_TOKEN_${code}`]?.trim() || null,
   };
 }
 

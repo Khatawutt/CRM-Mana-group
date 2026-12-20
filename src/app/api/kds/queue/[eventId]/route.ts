@@ -45,6 +45,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ event
   if (!parsed.success || (parsed.data.expectedStatus !== undefined && !isQueueStatus(parsed.data.expectedStatus))) {
     return NextResponse.json({ error: "Invalid update" }, { status: 400, headers: noStore });
   }
+  if (parsed.data.action === "cancel" && !can(user.role, "kds.manage")) {
+    return NextResponse.json({ error: "เฉพาะ Supervisor หรือ BOM เท่านั้นที่ยกเลิกคิวได้" }, { status: 403, headers: noStore });
+  }
 
   const [row] = await db.select({ event: kdsQueueEvents, branchCode: branches.code })
     .from(kdsQueueEvents)

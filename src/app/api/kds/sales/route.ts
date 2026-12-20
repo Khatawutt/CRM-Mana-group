@@ -147,7 +147,7 @@ export async function GET(request: Request) {
         {
           configured: true,
           branchCode: branch.code,
-          hasServerToken: true,
+          hasServerToken: Boolean(cfg.actionToken),
           summary,
         },
         { headers: noStore },
@@ -242,6 +242,13 @@ export async function POST(request: Request) {
       /unknown action/i.test(String(result.message ?? ""))
     ) {
       const monthKey = `${parsed.data.year}-${String(parsed.data.month).padStart(2, "0")}`;
+      const existingClosedAt = await getCrmMonthlyClosedAt(branch.id, monthKey);
+      if (existingClosedAt) {
+        return NextResponse.json(
+          { error: "เดือนนี้ถูกปิดรอบการขายไปแล้ว ไม่สามารถปิดรอบซ้ำได้" },
+          { status: 409, headers: noStore },
+        );
+      }
       const ordersData = await fetchAppsScriptJson(`${cfg.scriptUrl}?action=getOrders`);
       if (ordersData.status !== "success") {
         return NextResponse.json({ error: "โหลดออเดอร์สำหรับปิดรอบรายเดือนไม่สำเร็จ" }, { status: 502, headers: noStore });

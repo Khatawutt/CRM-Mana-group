@@ -98,7 +98,7 @@ export type QueueAction = (typeof QUEUE_ACTIONS)[number];
 const nextStatus: Record<KdsQueueStatus, Partial<Record<QueueAction, KdsQueueStatus>>> = {
   new: { acknowledge: "acknowledged", prepare: "preparing", cancel: "cancelled" },
   acknowledged: { prepare: "preparing", done: "done", cancel: "cancelled" },
-  preparing: { ready: "ready", cancel: "cancelled" },
+  preparing: { ready: "ready", done: "done", cancel: "cancelled" },
   ready: { done: "done", cancel: "cancelled" },
   done: {},
   cancelled: {},

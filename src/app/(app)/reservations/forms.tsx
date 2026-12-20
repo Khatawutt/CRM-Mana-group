@@ -2,17 +2,23 @@
 
 import { useActionState, useState } from "react";
 import { DEPOSIT_STATUSES } from "@/db/schema";
-import { COMMON_TIME_SLOTS, DEPOSIT_STATUS_LABEL, SEATING_ZONES } from "@/lib/reservations";
+import { COMMON_TIME_SLOTS, DEPOSIT_STATUS_LABEL, seatingZonesForBranch } from "@/lib/reservations";
 import { createReservationAction } from "./actions";
 
 export function CreateReservationForm({
   branches,
   lockedBranchId,
 }: {
-  branches: { id: number; name: string }[];
+  branches: { id: number; code: string; name: string; lineConnected: boolean }[];
   lockedBranchId: number | null;
 }) {
   const [state, action, pending] = useActionState(createReservationAction, null);
+  const [selectedBranchId, setSelectedBranchId] = useState<number>(
+    lockedBranchId ?? branches[0]?.id ?? 0,
+  );
+  const activeBranch = branches.find((b) => b.id === (lockedBranchId ?? selectedBranchId)) ?? branches[0];
+  const branchZones = seatingZonesForBranch(activeBranch?.code);
+  const lineConnected = Boolean(activeBranch?.lineConnected);
   // null = responsive default (open on md+ desktop/tablet, collapsed on < md phones)
   const [overrideOpen, setOverrideOpen] = useState<boolean | null>(null);
   const forceOpen = Boolean(state?.error) || Boolean(state?.duplicateDetected);
@@ -48,7 +54,13 @@ export function CreateReservationForm({
             {lockedBranchId ? (
               <p className="input bg-ivory">{branches.find((b) => b.id === lockedBranchId)?.name.replace("MANA ", "")}</p>
             ) : (
-              <select id="resBranch" name="branchId" className="input">
+              <select
+                id="resBranch"
+                name="branchId"
+                value={selectedBranchId}
+                onChange={(e) => setSelectedBranchId(Number(e.target.value))}
+                className="input"
+              >
                 {branches.map((b) => (
                   <option key={b.id} value={b.id}>{b.name.replace("MANA ", "")}</option>
                 ))}
@@ -112,7 +124,7 @@ export function CreateReservationForm({
             <label className="label" htmlFor="resZone">โซนที่นั่ง</label>
             <select id="resZone" name="seatingZone" defaultValue="" className="input">
               <option value="">ไม่ระบุโซน</option>
-              {SEATING_ZONES.map((zone) => (
+              {branchZones.map((zone) => (
                 <option key={zone} value={zone}>{zone}</option>
               ))}
             </select>
@@ -152,9 +164,20 @@ export function CreateReservationForm({
           </div>
 
           <div className="flex flex-col gap-2 text-xs text-muted sm:col-span-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4 lg:col-span-6">
-            <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2">
-              <input type="checkbox" name="sendLineConfirm" defaultChecked className="h-4 w-4 rounded" />
-              <span>ส่งข้อความยืนยันผ่าน LINE OA อัตโนมัติ (เฉพาะสมาชิกที่ผูก LINE แล้ว)</span>
+            <label className={`inline-flex min-h-[36px] items-center gap-2 ${lineConnected ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}>
+              <input
+                key={activeBranch?.id ?? 0}
+                type="checkbox"
+                name="sendLineConfirm"
+                defaultChecked={false}
+                disabled={!lineConnected}
+                className="h-4 w-4 rounded"
+              />
+              <span>
+                {lineConnected
+                  ? "ส่งข้อความยืนยันผ่าน LINE OA สาขานี้ (เฉพาะสมาชิกที่ผูก LINE แล้ว)"
+                  : "LINE OA สาขานี้ยังไม่ได้เชื่อมต่อ (ปิดการส่งข้อความอัตโนมัติ)"}
+              </span>
             </label>
             {state?.duplicateDetected && (
               <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 font-medium text-amber-800">
