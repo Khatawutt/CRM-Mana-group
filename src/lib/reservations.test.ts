@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import {
+  bangkokDayRange,
+  buildLineReservationMessage,
+  hasNoShowWarning,
+  isActiveReservationStatus,
+  isDuplicateReservationWindow,
+} from "./reservations";
+
+describe("reservations helpers", () => {
+  it("computes Bangkok calendar day bounds accurately across UTC midnight", () => {
+    // 2026-12-20 01:30 BKK = 2026-12-19 18:30 UTC
+    const now = new Date("2026-12-19T18:30:00.000Z");
+    const today = bangkokDayRange(0, now);
+    expect(today.dateKey).toBe("2026-12-20");
+    expect(today.start.toISOString()).toBe("2026-12-19T17:00:00.000Z");
+    expect(today.end.toISOString()).toBe("2026-12-20T17:00:00.000Z");
+
+    const tomorrow = bangkokDayRange(1, now);
+    expect(tomorrow.dateKey).toBe("2026-12-21");
+  });
+
+  it("detects duplicate reservation windows within ±2 hours", () => {
+    const base = new Date("2026-12-20T11:00:00.000Z");
+    expect(isDuplicateReservationWindow(base, new Date("2026-12-20T12:30:00.000Z"))).toBe(true);
+    expect(isDuplicateReservationWindow(base, new Date("2026-12-20T14:00:00.000Z"))).toBe(false);
+  });
+
+  it("flags repeat no-show warning at 2+ occurrences", () => {
+    expect(hasNoShowWarning(0)).toBe(false);
+    expect(hasNoShowWarning(1)).toBe(false);
+    expect(hasNoShowWarning(2)).toBe(true);
+    expect(isActiveReservationStatus("confirmed")).toBe(true);
+    expect(isActiveReservationStatus("cancelled")).toBe(false);
+  });
+
+  it("formats confirmation and reminder LINE messages", () => {
+    const confirmMsg = buildLineReservationMessage({
+      type: "confirmed",
+      branchName: "MANA Garden",
+      guestName: "สมชาย",
+      reservedFor: new Date("2026-12-20T10:00:00.000Z"),
+      partySize: 4,
+      seatingZone: "บ้านปิติ",
+      timeSlot: "17:00 - 19:00",
+      externalCode: "MN-261220-001",
+    });
+    expect(confirmMsg).toContain("ยืนยันการจองโต๊ะ — MANA Garden");
+    expect(confirmMsg).toContain("MN-261220-001");
+    expect(confirmMsg).toContain("4 ท่าน");
+    expect(confirmMsg).toContain("บ้านปิติ");
+
+    const reminderMsg = buildLineReservationMessage({
+      type: "reminder",
+      branchName: "MANA Ratchayothin",
+      guestName: "สมหญิง",
+      reservedFor: new Date("2026-12-20T12:00:00.000Z"),
+      partySize: 2,
+    });
+    expect(reminderMsg).toContain("แจ้งเตือนใกล้ถึงเวลานัด");
+  });
+});

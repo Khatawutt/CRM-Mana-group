@@ -283,23 +283,37 @@ export const coupons = pgTable(
 export const RESERVATION_STATUSES = ["pending", "confirmed", "seated", "completed", "cancelled", "no_show"] as const;
 export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
 
+export const DEPOSIT_STATUSES = ["none", "pending_verify", "paid"] as const;
+export type DepositStatus = (typeof DEPOSIT_STATUSES)[number];
+
 export const reservations = pgTable(
   "reservations",
   {
     id: serial("id").primaryKey(),
     customerId: integer("customer_id").references(() => customers.id),
     branchId: integer("branch_id").notNull().references(() => branches.id),
+    externalCode: text("external_code"),
     guestName: text("guest_name").notNull(),
     phone: text("phone").notNull(),
     partySize: integer("party_size").notNull(),
     reservedFor: timestamp("reserved_for", { withTimezone: true }).notNull(),
+    timeSlot: text("time_slot"),
+    seatingZone: text("seating_zone"),
+    tableNo: text("table_no"),
+    depositStatus: text("deposit_status", { enum: DEPOSIT_STATUSES }).notNull().default("none"),
+    depositAmountSatang: integer("deposit_amount_satang").notNull().default(0),
     status: text("status", { enum: RESERVATION_STATUSES }).notNull().default("confirmed"),
     source: text("source").notNull().default("phone"), // phone / walk-in / web / line / store-bot
     note: text("note"),
+    lineNotifiedAt: timestamp("line_notified_at", { withTimezone: true }),
     createdById: integer("created_by_id").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("reservations_branch_date_idx").on(t.branchId, t.reservedFor)],
+  (t) => [
+    index("reservations_branch_date_idx").on(t.branchId, t.reservedFor),
+    uniqueIndex("reservations_branch_external_code_uq").on(t.branchId, t.externalCode).where(sql`${t.externalCode} IS NOT NULL`),
+    index("reservations_phone_status_idx").on(t.phone, t.status),
+  ],
 );
 
 // ── Catering & Corporate Events (CRM-06) ────────────────────────
