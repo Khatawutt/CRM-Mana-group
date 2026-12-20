@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   bangkokCurrentYearMonth,
   bangkokTodayDateKey,
+  computeMonthlySalesFromOrders,
   getLegacyKdsBranchConfig,
   isValidSlipUrl,
   normalizeLegacyOrders,
@@ -51,6 +52,52 @@ describe("kds legacy bridge helpers", () => {
     const utcLate = new Date("2026-12-31T18:30:00.000Z"); // 2027-01-01 01:30 BKK
     expect(bangkokTodayDateKey(utcLate)).toBe("2027-01-01");
     expect(bangkokCurrentYearMonth(utcLate)).toEqual({ year: 2027, month: 1 });
+  });
+
+  it("computes monthly sales summary accurately from legacy orders fallback", () => {
+    const orders = normalizeLegacyOrders([
+      {
+        OrderID: "O-1",
+        Room: "201",
+        Price: "350",
+        Status: "Completed",
+        Payment: "PromptPay",
+        createdAt: "2026-12-05T10:00:00.000Z", // Dec 05 BKK
+      },
+      {
+        OrderID: "O-2",
+        Room: "202",
+        Price: "150",
+        Status: "Completed",
+        Payment: "Cash",
+        createdAt: "2026-12-05T18:00:00.000Z", // Dec 06 01:00 BKK
+      },
+      {
+        OrderID: "O-3",
+        Room: "203",
+        Price: "200",
+        Status: "Cancelled",
+        createdAt: "2026-12-06T05:00:00.000Z",
+      },
+      {
+        OrderID: "O-4",
+        Room: "204",
+        Price: "999",
+        Status: "Completed",
+        Payment: "Cash",
+        createdAt: "2026-11-29T10:00:00.000Z", // Different month
+      },
+    ]);
+    const summary = computeMonthlySalesFromOrders(orders, 2026, 12);
+    expect(summary.totalSales).toBe(500);
+    expect(summary.completedOrderCount).toBe(2);
+    expect(summary.cancelledOrderCount).toBe(1);
+    expect(summary.pendingOrderCount).toBe(0);
+    expect(summary.paymentTotals).toEqual({ PromptPay: 350, Cash: 150 });
+    expect(summary.dailyBreakdown).toEqual([
+      { day: "05", total: 350, completed: 1 },
+      { day: "06", total: 150, completed: 1 },
+    ]);
   });
 });
 

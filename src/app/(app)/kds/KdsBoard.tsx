@@ -415,18 +415,38 @@ export function KdsBoard({
     [branchCode, playChime, soundEnabled],
   );
 
-  useEffect(() => {
-    seenKeysRef.current = new Set();
+  const handleBranchChange = (nextCode: string) => {
+    setBranchCode(nextCode);
+    setLegacyOrders([]);
     setDailySummary(null);
     setMonthlySummary(null);
-    void fetchAllQueues();
+    setErrorMessage(null);
+  };
+
+  useEffect(() => {
+    seenKeysRef.current = new Set();
+    const initial = setTimeout(() => {
+      void fetchAllQueues();
+    }, 0);
     const poll = setInterval(() => void fetchAllQueues(), POLL_INTERVAL_MS);
     const tick = setInterval(() => setNowMs(Date.now()), 15_000);
     return () => {
+      clearTimeout(initial);
       clearInterval(poll);
       clearInterval(tick);
     };
   }, [fetchAllQueues]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setDailyOpen(false);
+        setMonthlyOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Unified CRM transition
   const handleUnifiedTransition = useCallback(
@@ -754,6 +774,40 @@ export function KdsBoard({
   const todayClosed = Boolean(dailySummary?.closed && dailySummary.date === bangkokDateKey());
   const currentBranchName = branches.find((b) => b.code === branchCode)?.name ?? branchCode;
 
+  const cancelledForDaily = useMemo(() => {
+    return legacyOrders.flatMap((order) => {
+      const created = order.createdAt ? new Date(order.createdAt) : parseLegacyTime(order.timestamp || order.time);
+      if (!created || Number.isNaN(created.getTime()) || bangkokDateKey(created) !== dailyDate) return [];
+      return order.items
+        .filter((it) => it.status.toLowerCase() === "cancelled")
+        .map((it) => ({
+          room: splitRoom(order.room).room,
+          name: splitItemName(it.name).main,
+          quantity: it.quantity,
+          reason: it.cancelReason,
+        }));
+    });
+  }, [dailyDate, legacyOrders]);
+
+  const cancelledForMonthly = useMemo(() => {
+    const targetMonth = `${monthlyYear}-${String(monthlyMonth).padStart(2, "0")}`;
+    return legacyOrders.flatMap((order) => {
+      const created = order.createdAt ? new Date(order.createdAt) : parseLegacyTime(order.timestamp || order.time);
+      if (!created || Number.isNaN(created.getTime())) return [];
+      const bkk = new Date(created.getTime() + 7 * 3600_000);
+      const key = `${bkk.getUTCFullYear()}-${String(bkk.getUTCMonth() + 1).padStart(2, "0")}`;
+      if (key !== targetMonth) return [];
+      return order.items
+        .filter((it) => it.status.toLowerCase() === "cancelled")
+        .map((it) => ({
+          room: splitRoom(order.room).room,
+          name: splitItemName(it.name).main,
+          quantity: it.quantity,
+          reason: it.cancelReason,
+        }));
+    });
+  }, [legacyOrders, monthlyMonth, monthlyYear]);
+
   const yearOptions = [curYm.year - 2, curYm.year - 1, curYm.year, curYm.year + 1];
 
   return (
@@ -793,7 +847,7 @@ export function KdsBoard({
             <select
               className={styles.select}
               value={branchCode}
-              onChange={(e) => setBranchCode(e.target.value)}
+              onChange={(e) => handleBranchChange(e.target.value)}
               aria-label="เลือกสาขา"
             >
               {branches.map((branch) => (
@@ -1274,6 +1328,31 @@ export function KdsBoard({
                     </table>
                   </div>
 
+                  <div>
+                    <h3 style={{ margin: "0 0 6px", fontSize: 13, fontWeight: 600 }}>
+                      รายการที่ถูกยกเลิกวันนี้ ({cancelledForDaily.length})
+                    </h3>
+                    <table className={styles.reportTable}>
+                      <tbody>
+                        {cancelledForDaily.length === 0 ? (
+                          <tr>
+                            <td colSpan={2} style={{ color: "#7c817f" }}>ไม่มีรายการยกเลิก</td>
+                          </tr>
+                        ) : (
+                          cancelledForDaily.map((c, i) => (
+                            <tr key={i}>
+                              <td>
+                                ห้อง {c.room} · {c.name}
+                                {c.quantity ? ` ×${c.quantity}` : ""}
+                              </td>
+                              <td style={{ color: "#7c817f" }}>{c.reason || "-"}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
                   {!dailySummary.closed && (dailySummary.pendingOrderCount > 0 || dailySummary.ordersWithoutAmount > 0) && (
                     <div className={`${styles.notice} ${styles.noticeBlock}`}>
                       {dailySummary.pendingOrderCount > 0 && (
@@ -1455,6 +1534,31 @@ export function KdsBoard({
                             <tr key={method}>
                               <td>{method}</td>
                               <td style={{ fontWeight: 600 }}>฿{formatMoney(amount)}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div>
+                    <h3 style={{ margin: "0 0 6px", fontSize: 13, fontWeight: 600 }}>
+                      รายการยกเลิกในเดือน ({cancelledForMonthly.length})
+                    </h3>
+                    <table className={styles.reportTable}>
+                      <tbody>
+                        {cancelledForMonthly.length === 0 ? (
+                          <tr>
+                            <td colSpan={2} style={{ color: "#7c817f" }}>ไม่มีรายการยกเลิก</td>
+                          </tr>
+                        ) : (
+                          cancelledForMonthly.map((c, i) => (
+                            <tr key={i}>
+                              <td>
+                                ห้อง {c.room} · {c.name}
+                                {c.quantity ? ` ×${c.quantity}` : ""}
+                              </td>
+                              <td style={{ color: "#7c817f" }}>{c.reason || "-"}</td>
                             </tr>
                           ))
                         )}

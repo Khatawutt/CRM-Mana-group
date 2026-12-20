@@ -48,6 +48,19 @@ export function hasNoShowWarning(noShowCount: number): boolean {
 
 const BKK_OFFSET_MS = 7 * 60 * 60 * 1000;
 
+/**
+ * Parses datetime strings from HTML <input type="datetime-local"> (no TZ suffix)
+ * as Asia/Bangkok (+07:00) so Vercel UTC servers never shift bookings by 7 hours.
+ */
+export function parseBangkokDateTime(raw: string): Date | null {
+  const s = raw.trim();
+  if (!s) return null;
+  const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(s);
+  const normalized = hasOffset ? s : `${s}+07:00`;
+  const d = new Date(normalized);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 /** Returns UTC [start, end) covering a full Bangkok calendar day (offsetDays: 0=today, 1=tomorrow). */
 export function bangkokDayRange(offsetDays = 0, now = new Date()): { start: Date; end: Date; dateKey: string } {
   const bkkMs = now.getTime() + BKK_OFFSET_MS;

@@ -21,6 +21,7 @@ import {
   buildLineReservationMessage,
   DUPLICATE_WINDOW_MS,
   hasNoShowWarning,
+  parseBangkokDateTime,
 } from "@/lib/reservations";
 import { transitionQueueStatus } from "@/lib/kds-queue";
 
@@ -119,8 +120,8 @@ export async function createReservationAction(_prev: ReservationState, fd: FormD
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
-  const dt = new Date(parsed.data.reservedFor);
-  if (Number.isNaN(dt.getTime())) return { error: "รูปแบบวันเวลาไม่ถูกต้อง" };
+  const dt = parseBangkokDateTime(parsed.data.reservedFor);
+  if (!dt) return { error: "รูปแบบวันเวลาไม่ถูกต้อง" };
 
   const allowDuplicate = fd.get("allowDuplicate") === "on";
   if (!allowDuplicate) {

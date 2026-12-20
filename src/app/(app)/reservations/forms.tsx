@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import { DEPOSIT_STATUSES } from "@/db/schema";
 import { COMMON_TIME_SLOTS, DEPOSIT_STATUS_LABEL, SEATING_ZONES } from "@/lib/reservations";
 import { createReservationAction } from "./actions";
@@ -13,16 +13,15 @@ export function CreateReservationForm({
   lockedBranchId: number | null;
 }) {
   const [state, action, pending] = useActionState(createReservationAction, null);
-  const [open, setOpen] = useState(true);
-
-  useEffect(() => {
-    // Collapse by default on phones/small screens so staff see today's bookings immediately.
-    if (window.innerWidth < 768) {
-      setOpen(false);
-    }
-  }, []);
-
-  const showForm = open || Boolean(state?.error) || Boolean(state?.duplicateDetected);
+  // null = responsive default (open on md+ desktop/tablet, collapsed on < md phones)
+  const [overrideOpen, setOverrideOpen] = useState<boolean | null>(null);
+  const forceOpen = Boolean(state?.error) || Boolean(state?.duplicateDetected);
+  const visibilityClass =
+    forceOpen || overrideOpen === true
+      ? "grid"
+      : overrideOpen === false
+        ? "hidden"
+        : "hidden md:grid";
 
   return (
     <section className="card">
@@ -30,18 +29,20 @@ export function CreateReservationForm({
         <h2 className="font-semibold">สร้างการจองใหม่</h2>
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => setOverrideOpen((v) => (v === null ? true : !v))}
           className="btn-ghost px-3 py-1.5 text-xs"
-          aria-expanded={showForm}
         >
-          {showForm ? "ซ่อนฟอร์ม" : "+ เปิดฟอร์มจองโต๊ะ"}
+          {forceOpen || overrideOpen === true
+            ? "ซ่อนฟอร์ม"
+            : overrideOpen === false
+              ? "+ เปิดฟอร์มจองโต๊ะ"
+              : "+ เปิด / ซ่อนฟอร์ม"}
         </button>
       </div>
 
-      {state?.ok && !showForm && <p className="mt-2 text-sm text-success">✓ {state.ok}</p>}
+      {state?.ok && overrideOpen === false && <p className="mt-2 text-sm text-success">✓ {state.ok}</p>}
 
-      {showForm && (
-        <form action={action} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      <form action={action} className={`${visibilityClass} mt-4 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6`}>
           <div>
             <label className="label" htmlFor="resBranch">สาขา</label>
             {lockedBranchId ? (
@@ -165,8 +166,7 @@ export function CreateReservationForm({
 
           {state?.error && <p className="text-sm text-danger sm:col-span-2 lg:col-span-6">{state.error}</p>}
           {state?.ok && <p className="text-sm text-success sm:col-span-2 lg:col-span-6">✓ {state.ok}</p>}
-        </form>
-      )}
+      </form>
     </section>
   );
 }

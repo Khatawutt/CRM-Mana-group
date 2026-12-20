@@ -5,9 +5,16 @@ import {
   hasNoShowWarning,
   isActiveReservationStatus,
   isDuplicateReservationWindow,
+  parseBangkokDateTime,
 } from "./reservations";
 
 describe("reservations helpers", () => {
+  it("parses HTML datetime-local as Asia/Bangkok (+07:00) without UTC drift", () => {
+    const dt = parseBangkokDateTime("2026-12-20T19:00");
+    expect(dt?.toISOString()).toBe("2026-12-20T12:00:00.000Z");
+    expect(parseBangkokDateTime("2026-12-20T12:00:00Z")?.toISOString()).toBe("2026-12-20T12:00:00.000Z");
+    expect(parseBangkokDateTime("not-a-date")).toBeNull();
+  });
   it("computes Bangkok calendar day bounds accurately across UTC midnight", () => {
     // 2026-12-20 01:30 BKK = 2026-12-19 18:30 UTC
     const now = new Date("2026-12-19T18:30:00.000Z");

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { branches } from "@/db/schema";
+import { auditLogs, branches } from "@/db/schema";
 import { canMutateQueue, canReadQueue, hasSameOrigin } from "@/lib/kds-auth";
 import { can } from "@/lib/permissions";
 import { verifyCsrfToken } from "@/lib/csrf";
@@ -11,8 +11,10 @@ import { getCurrentUser } from "@/lib/session";
 import {
   bangkokCurrentYearMonth,
   bangkokTodayDateKey,
+  computeMonthlySalesFromOrders,
   fetchAppsScriptJson,
   getLegacyKdsBranchConfig,
+  normalizeLegacyOrders,
   translateLegacyKdsError,
 } from "@/lib/kds-legacy";
 
@@ -34,6 +36,23 @@ async function resolveBranch(branchCodeParam: string | null, userBranchId: numbe
   const [branch] = await db.select({ id: branches.id, code: branches.code }).from(branches).orderBy(branches.id).limit(1);
   if (!branch) return { error: "No branch configured", status: 404 as const };
   return { branch };
+}
+
+async function getCrmMonthlyClosedAt(branchId: number, monthKey: string): Promise<string | null> {
+  const [row] = await db
+    .select({ createdAt: auditLogs.createdAt })
+    .from(auditLogs)
+    .where(
+      and(
+        eq(auditLogs.branchId, branchId),
+        eq(auditLogs.action, "kds.sales.close_monthly"),
+        eq(auditLogs.entity, "kds_sales_closing"),
+        eq(auditLogs.entityId, monthKey),
+      ),
+    )
+    .orderBy(desc(auditLogs.createdAt))
+    .limit(1);
+  return row ? row.createdAt.toISOString() : null;
 }
 
 export async function GET(request: Request) {
@@ -62,42 +81,85 @@ export async function GET(request: Request) {
     );
   }
 
-  let query = "";
   if (type === "daily") {
     const date = url.searchParams.get("date")?.trim() || bangkokTodayDateKey();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return NextResponse.json({ error: "Invalid date format (YYYY-MM-DD)" }, { status: 400, headers: noStore });
     }
-    query = `?action=getDailySalesSummary&date=${encodeURIComponent(date)}`;
-  } else {
-    const cur = bangkokCurrentYearMonth();
-    const year = Number(url.searchParams.get("year") ?? cur.year);
-    const month = Number(url.searchParams.get("month") ?? cur.month);
-    if (!Number.isInteger(year) || year < 2020 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12) {
-      return NextResponse.json({ error: "Invalid year or month" }, { status: 400, headers: noStore });
+    try {
+      const data = await fetchAppsScriptJson(`${cfg.scriptUrl}?action=getDailySalesSummary&date=${encodeURIComponent(date)}`);
+      if (data.status !== "success" || !data.summary) {
+        return NextResponse.json(
+          { error: translateLegacyKdsError(String(data.message ?? "")), configured: true, branchCode: branch.code },
+          { status: 502, headers: noStore },
+        );
+      }
+      return NextResponse.json(
+        {
+          configured: true,
+          branchCode: branch.code,
+          hasServerToken: Boolean(cfg.actionToken),
+          summary: data.summary,
+        },
+        { headers: noStore },
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "โหลดสรุปยอดขายไม่สำเร็จ";
+      return NextResponse.json({ error: msg, configured: true, branchCode: branch.code }, { status: 502, headers: noStore });
     }
-    query = `?action=getMonthlySalesSummary&year=${year}&month=${month}`;
   }
 
+  // Monthly summary: try Apps Script first, automatically fall back to computing from getOrders when live Apps Script returns "unknown action"
+  const cur = bangkokCurrentYearMonth();
+  const year = Number(url.searchParams.get("year") ?? cur.year);
+  const month = Number(url.searchParams.get("month") ?? cur.month);
+  if (!Number.isInteger(year) || year < 2020 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12) {
+    return NextResponse.json({ error: "Invalid year or month" }, { status: 400, headers: noStore });
+  }
+  const monthKey = `${year}-${String(month).padStart(2, "0")}`;
+
   try {
-    const data = await fetchAppsScriptJson(`${cfg.scriptUrl}${query}`);
-    if (data.status !== "success" || !data.summary) {
+    const data = await fetchAppsScriptJson(`${cfg.scriptUrl}?action=getMonthlySalesSummary&year=${year}&month=${month}`);
+    if (data.status === "success" && data.summary) {
       return NextResponse.json(
-        { error: translateLegacyKdsError(String(data.message ?? "")), configured: true, branchCode: branch.code },
-        { status: 502, headers: noStore },
+        {
+          configured: true,
+          branchCode: branch.code,
+          hasServerToken: Boolean(cfg.actionToken),
+          summary: data.summary,
+        },
+        { headers: noStore },
       );
     }
+
+    if (/unknown action/i.test(String(data.message ?? ""))) {
+      const ordersData = await fetchAppsScriptJson(`${cfg.scriptUrl}?action=getOrders`);
+      if (ordersData.status !== "success") {
+        return NextResponse.json(
+          { error: translateLegacyKdsError(String(ordersData.message ?? "")), configured: true, branchCode: branch.code },
+          { status: 502, headers: noStore },
+        );
+      }
+      const orders = normalizeLegacyOrders(ordersData.orders);
+      const closedAt = await getCrmMonthlyClosedAt(branch.id, monthKey);
+      const summary = computeMonthlySalesFromOrders(orders, year, month, closedAt);
+      return NextResponse.json(
+        {
+          configured: true,
+          branchCode: branch.code,
+          hasServerToken: true,
+          summary,
+        },
+        { headers: noStore },
+      );
+    }
+
     return NextResponse.json(
-      {
-        configured: true,
-        branchCode: branch.code,
-        hasServerToken: Boolean(cfg.actionToken),
-        summary: data.summary,
-      },
-      { headers: noStore },
+      { error: translateLegacyKdsError(String(data.message ?? "")), configured: true, branchCode: branch.code },
+      { status: 502, headers: noStore },
     );
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "โหลดสรุปยอดขายไม่สำเร็จ";
+    const msg = err instanceof Error ? err.message : "โหลดสรุปยอดขายรายเดือนไม่สำเร็จ";
     return NextResponse.json({ error: msg, configured: true, branchCode: branch.code }, { status: 502, headers: noStore });
   }
 }
@@ -157,7 +219,7 @@ export async function POST(request: Request) {
   }
 
   const token = cfg.actionToken || parsed.data.actionToken || "";
-  if (!token) {
+  if (parsed.data.action === "closeDailySales" && !token) {
     return NextResponse.json({ error: "TOKEN_REQUIRED" }, { status: 428, headers: noStore });
   }
 
@@ -172,6 +234,53 @@ export async function POST(request: Request) {
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(upstreamPayload),
     });
+
+    // Fallback for monthly close when live Apps Script does not implement closeMonthlySales yet
+    if (
+      result.status !== "success" &&
+      parsed.data.action === "closeMonthlySales" &&
+      /unknown action/i.test(String(result.message ?? ""))
+    ) {
+      const monthKey = `${parsed.data.year}-${String(parsed.data.month).padStart(2, "0")}`;
+      const ordersData = await fetchAppsScriptJson(`${cfg.scriptUrl}?action=getOrders`);
+      if (ordersData.status !== "success") {
+        return NextResponse.json({ error: "โหลดออเดอร์สำหรับปิดรอบรายเดือนไม่สำเร็จ" }, { status: 502, headers: noStore });
+      }
+      const orders = normalizeLegacyOrders(ordersData.orders);
+      const check = computeMonthlySalesFromOrders(orders, parsed.data.year, parsed.data.month, null);
+      if (check.pendingOrderCount > 0) {
+        return NextResponse.json(
+          { error: `ยังมีออเดอร์ค้าง ${check.pendingOrderCount} ออเดอร์ — ดำเนินการให้ครบก่อนปิดรอบเดือน` },
+          { status: 400, headers: noStore },
+        );
+      }
+      if (check.ordersWithoutAmount > 0) {
+        return NextResponse.json(
+          { error: `มี ${check.ordersWithoutAmount} ออเดอร์ไม่มีราคา — แก้ไขราคาใน Sheets ก่อนปิดรอบเดือน` },
+          { status: 400, headers: noStore },
+        );
+      }
+
+      const closedAt = new Date().toISOString();
+      await logAudit({
+        userId: user.id,
+        action: "kds.sales.close_monthly",
+        entity: "kds_sales_closing",
+        entityId: monthKey,
+        branchId: branch.id,
+        details: {
+          branchCode: branch.code,
+          totalSales: check.totalSales,
+          completedOrderCount: check.completedOrderCount,
+          source: "crm_computed",
+        },
+      });
+      return NextResponse.json(
+        { ok: true, summary: { ...check, closed: true, closedAt } },
+        { headers: noStore },
+      );
+    }
+
     if (result.status !== "success") {
       const msg = translateLegacyKdsError(String(result.message ?? ""));
       const authFailed = /KDS authorization failed/i.test(String(result.message ?? ""));

@@ -158,6 +158,110 @@ export function normalizeLegacyOrders(rawOrders: unknown): LegacyKdsOrder[] {
     });
 }
 
+export type ComputedMonthlySalesSummary = {
+  year: number;
+  month: number;
+  totalSales: number;
+  completedOrderCount: number;
+  cancelledOrderCount: number;
+  pendingOrderCount: number;
+  ordersWithoutAmount: number;
+  paymentTotals: Record<string, number>;
+  dailyBreakdown: { day: string; total: number; completed: number }[];
+  closed: boolean;
+  closedAt: string | null;
+  computedFromOrders?: boolean;
+};
+
+export function parseLegacyAmount(value: unknown): number {
+  if (value == null || value === "") return 0;
+  const text = String(value).replace(/,/g, "").replace(/฿/g, "").trim();
+  const n = Number(text);
+  return Number.isFinite(n) ? n : 0;
+}
+
+export function parseLegacyOrderDate(order: Pick<LegacyKdsOrder, "createdAt" | "timestamp" | "time">): Date | null {
+  if (order.createdAt) {
+    const d = new Date(order.createdAt);
+    if (!Number.isNaN(d.getTime())) return d;
+  }
+  const text = (order.timestamp || order.time || "").trim();
+  if (!text) return null;
+  const m = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (m) {
+    let year = Number(m[3]);
+    if (year > 2400) year -= 543;
+    const iso = `${year}-${String(Number(m[2])).padStart(2, "0")}-${String(Number(m[1])).padStart(2, "0")}T${String(Number(m[4])).padStart(2, "0")}:${m[5]}:${m[6] || "00"}+07:00`;
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const d = new Date(text);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function computeMonthlySalesFromOrders(
+  orders: LegacyKdsOrder[],
+  year: number,
+  month: number,
+  closedAt: string | null = null,
+): ComputedMonthlySalesSummary {
+  const targetKey = `${year}-${String(month).padStart(2, "0")}`;
+  let totalSales = 0;
+  let completedOrderCount = 0;
+  let cancelledOrderCount = 0;
+  let pendingOrderCount = 0;
+  let ordersWithoutAmount = 0;
+  const paymentTotals: Record<string, number> = {};
+  const dailyMap = new Map<string, { total: number; completed: number }>();
+
+  for (const order of orders) {
+    const created = parseLegacyOrderDate(order);
+    if (!created) continue;
+    const bkk = new Date(created.getTime() + 7 * 3600_000);
+    const key = `${bkk.getUTCFullYear()}-${String(bkk.getUTCMonth() + 1).padStart(2, "0")}`;
+    if (key !== targetKey) continue;
+
+    const status = order.status.trim().toLowerCase();
+    const amount = parseLegacyAmount(order.price);
+    const day = String(bkk.getUTCDate()).padStart(2, "0");
+
+    if (status === "completed") {
+      completedOrderCount += 1;
+      totalSales += amount;
+      const prev = dailyMap.get(day) ?? { total: 0, completed: 0 };
+      prev.total += amount;
+      prev.completed += 1;
+      dailyMap.set(day, prev);
+      const payment = order.payment.trim() || "อื่นๆ";
+      paymentTotals[payment] = (paymentTotals[payment] ?? 0) + amount;
+      if (!amount || amount <= 0) ordersWithoutAmount += 1;
+    } else if (status === "cancelled") {
+      cancelledOrderCount += 1;
+    } else {
+      pendingOrderCount += 1;
+    }
+  }
+
+  const dailyBreakdown = Array.from(dailyMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, stats]) => ({ day, total: stats.total, completed: stats.completed }));
+
+  return {
+    year,
+    month,
+    totalSales,
+    completedOrderCount,
+    cancelledOrderCount,
+    pendingOrderCount,
+    ordersWithoutAmount,
+    paymentTotals,
+    dailyBreakdown,
+    closed: Boolean(closedAt),
+    closedAt,
+    computedFromOrders: true,
+  };
+}
+
 export async function fetchAppsScriptJson(
   url: string,
   init?: RequestInit,

@@ -1,11 +1,32 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { NavLinks } from "./nav-links";
 
 type SidebarMode = "normal" | "expanded" | "hidden";
 
 const STORAGE_KEY = "mana-crm-sidebar-mode";
+const SIDEBAR_EVENT = "mana-crm-sidebar-change";
+
+function readSidebarMode(): SidebarMode {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === "normal" || saved === "expanded" || saved === "hidden") return saved;
+  } catch {
+    // Ignore storage errors (e.g., private browsing).
+  }
+  return "normal";
+}
+
+function subscribeSidebarMode(callback: () => void): () => void {
+  const handler = () => callback();
+  window.addEventListener("storage", handler);
+  window.addEventListener(SIDEBAR_EVENT, handler);
+  return () => {
+    window.removeEventListener("storage", handler);
+    window.removeEventListener(SIDEBAR_EVENT, handler);
+  };
+}
 
 export function AppShell({
   nav,
@@ -24,19 +45,8 @@ export function AppShell({
   logoutAction: () => Promise<void>;
   children: React.ReactNode;
 }) {
-  const [sidebarMode, setSidebarMode] = useState<SidebarMode>("normal");
+  const sidebarMode = useSyncExternalStore(subscribeSidebarMode, readSidebarMode, () => "normal");
   const [mobileOpen, setMobileOpen] = useState(false);
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved === "normal" || saved === "expanded" || saved === "hidden") {
-        setSidebarMode(saved);
-      }
-    } catch {
-      // Ignore storage errors (e.g., private mode).
-    }
-  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -47,9 +57,9 @@ export function AppShell({
   }, []);
 
   const updateMode = (next: SidebarMode) => {
-    setSidebarMode(next);
     try {
       localStorage.setItem(STORAGE_KEY, next);
+      window.dispatchEvent(new Event(SIDEBAR_EVENT));
     } catch {
       // Ignore storage errors.
     }
@@ -76,14 +86,14 @@ export function AppShell({
           type="button"
           aria-label="ปิดแถบเมนู"
           onClick={() => setMobileOpen(false)}
-          className="fixed inset-0 z-40 bg-black/45 backdrop-blur-[1px] lg:hidden"
+          className="fixed inset-0 z-40 bg-black/45 backdrop-blur-[1px] print:hidden lg:hidden"
         />
       )}
 
       {/* Left Sidebar (Desktop collapsible/expandable + Mobile/Tablet slide-out drawer) */}
       <aside
         aria-label="เมนูหลัก"
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-gradient-to-b from-emerald via-[#15392f] to-[#1c4639] text-ivory transition-all duration-200 ease-out pt-safe pb-safe ${
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-gradient-to-b from-emerald via-[#15392f] to-[#1c4639] text-ivory transition-all duration-200 ease-out pt-safe pb-safe print:hidden ${
           mobileOpen ? "translate-x-0 w-72 sm:w-80 shadow-2xl" : "-translate-x-full w-72 lg:translate-x-0"
         } ${desktopSidebarWidth}`}
       >
@@ -94,7 +104,6 @@ export function AppShell({
             {!isProductionMode && <span className="chip mt-3 bg-champagne text-emerald">DEV · DEMO DATA</span>}
           </div>
 
-          {/* Mobile close button */}
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
@@ -104,7 +113,6 @@ export function AppShell({
             ✕
           </button>
 
-          {/* Desktop expand & hide buttons */}
           <div className="hidden shrink-0 items-center gap-1 lg:flex">
             <button
               type="button"
@@ -145,11 +153,9 @@ export function AppShell({
       </aside>
 
       {/* Main Content Area */}
-      <div className={`flex min-h-screen flex-1 flex-col transition-all duration-200 ease-out ${desktopContentMargin}`}>
-        {/* Sticky Top Utility Bar (Desktop sidebar controls + Mobile/Tablet hamburger menu) */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-line bg-white/90 px-3 py-2 backdrop-blur-md pt-safe sm:px-4 lg:px-8">
-          <div className="flex items-center gap-2 min-w-0">
-            {/* Mobile / Tablet drawer button */}
+      <div className={`flex min-h-screen flex-1 flex-col transition-all duration-200 ease-out print:ml-0 ${desktopContentMargin}`}>
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-line bg-white/90 px-3 py-2 backdrop-blur-md pt-safe print:hidden sm:px-4 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
@@ -160,7 +166,6 @@ export function AppShell({
               <span>เมนู</span>
             </button>
 
-            {/* Desktop sidebar controls */}
             <div className="hidden items-center gap-2 lg:flex">
               <button
                 type="button"
@@ -183,7 +188,7 @@ export function AppShell({
             <span className="truncate font-display text-lg tracking-[0.2em] text-emerald lg:hidden">MANA</span>
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-muted min-w-0">
+          <div className="flex min-w-0 items-center gap-2 text-xs text-muted">
             <span className="hidden truncate sm:inline">
               {userName} · {roleLabel} · {branchName}
             </span>
@@ -197,14 +202,14 @@ export function AppShell({
         </header>
 
         <main
-          className={`mx-auto w-full flex-1 px-3 py-4 sm:px-5 sm:py-6 lg:px-8 lg:py-8 ${
+          className={`mx-auto w-full flex-1 px-3 py-4 print:max-w-none print:p-0 sm:px-5 sm:py-6 lg:px-8 lg:py-8 ${
             sidebarMode === "hidden" ? "max-w-[1600px]" : "max-w-7xl"
           }`}
         >
           {children}
         </main>
 
-        <footer className="px-4 pb-6 text-center text-[11px] text-muted pb-safe lg:px-8">
+        <footer className="px-4 pb-6 text-center text-[11px] text-muted pb-safe print:hidden lg:px-8">
           {isProductionMode
             ? "MANA Group · Customer Intelligence & Privilege"
             : "Development build · ข้อมูลทั้งหมดเป็นข้อมูลจำลอง · ไม่เชื่อมระบบจริงและไม่ส่งข้อความถึงลูกค้า"}
