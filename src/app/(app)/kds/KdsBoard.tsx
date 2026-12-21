@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LegacyKdsOrder } from "@/lib/kds-legacy";
+import { computeKdsTiming, formatScheduledLabel } from "@/lib/kds-timing";
 import styles from "./kds.module.css";
 
 export type KdsBranchOption = {
@@ -761,15 +762,17 @@ export function KdsBoard({
   const stats = useMemo(() => {
     const activeUnified = events.filter((e) => e.status !== "done" && e.status !== "cancelled");
     const lateUnified = activeUnified.filter((e) => {
-      const ts = Date.parse(e.requestedAt);
-      return !Number.isNaN(ts) && Math.floor((nowMs - ts) / 60_000) >= 20;
+      const timing = computeKdsTiming(e, nowMs);
+      return timing.phase === "running" && timing.level === "late";
     }).length;
     const lateLegacy = pendingLegacyOrders.filter((o) => {
       const mins = elapsedMinutesFromDate(parseLegacyTime(o.timestamp || o.time), nowMs);
       return mins != null && mins >= 20;
     }).length;
+    const scheduledUnified = activeUnified.filter((e) => computeKdsTiming(e, nowMs).phase === "scheduled").length;
     return {
-      pendingTotal: activeUnified.length + pendingLegacyOrders.length,
+      pendingTotal: activeUnified.length - scheduledUnified + pendingLegacyOrders.length,
+      scheduledTotal: scheduledUnified,
       lateTotal: lateUnified + lateLegacy,
     };
   }, [events, nowMs, pendingLegacyOrders]);
@@ -836,6 +839,12 @@ export function KdsBoard({
               <span className={styles.statBoxNum}>{stats.pendingTotal}</span>
               <span className={styles.statBoxLabel}>ออเดอร์ค้าง</span>
             </div>
+            {stats.scheduledTotal > 0 && (
+              <div className={styles.statBox}>
+                <span className={styles.statBoxNum}>{stats.scheduledTotal}</span>
+                <span className={styles.statBoxLabel}>นัดล่วงหน้า</span>
+              </div>
+            )}
             <div className={`${styles.statBox} ${stats.lateTotal > 0 ? styles.statBoxLate : ""}`}>
               <span className={styles.statBoxNum}>{stats.lateTotal}</span>
               <span className={styles.statBoxLabel}>รอเกิน 20 นาที</span>
@@ -1118,17 +1127,30 @@ export function KdsBoard({
           </h2>
           <div className={styles.grid}>
             {visibleUnifiedEvents.map((event) => {
-              const ts = Date.parse(event.requestedAt);
-              const elapsed = Number.isNaN(ts) ? 0 : Math.max(0, Math.floor((nowMs - ts) / 60_000));
+              const timing = computeKdsTiming(event, nowMs);
               const isFinished = event.status === "done" || event.status === "cancelled";
+              const level = timing.phase === "running" ? timing.level : "ok";
               const levelClass = isFinished
                 ? styles.cardDone
-                : elapsed >= 20
+                : level === "late"
                   ? styles.cardLate
-                  : elapsed >= 10
+                  : level === "warn"
                     ? styles.cardWarn
                     : "";
-              const timerClass = elapsed >= 20 ? styles.timerLate : elapsed >= 10 ? styles.timerWarn : "";
+              const timerClass =
+                timing.phase === "scheduled"
+                  ? timing.prepSoon
+                    ? styles.timerWarn
+                    : ""
+                  : level === "late"
+                    ? styles.timerLate
+                    : level === "warn"
+                      ? styles.timerWarn
+                      : "";
+              const timerText =
+                timing.phase === "scheduled"
+                  ? `⏰ ${formatScheduledLabel(timing.dueAtMs, nowMs)}`
+                  : `${timing.elapsedMinutes} นาที`;
               const typeBadgeClass =
                 event.eventType === "booking"
                   ? styles.badgeBooking
@@ -1156,7 +1178,7 @@ export function KdsBoard({
                         {event.pickupSlot && <span>{event.pickupSlot}</span>}
                       </div>
                     </div>
-                    {!isFinished && <span className={`${styles.timer} ${timerClass}`}>{elapsed} นาที</span>}
+                    {!isFinished && <span className={`${styles.timer} ${timerClass}`}>{timerText}</span>}
                   </div>
 
                   <div className={styles.items}>
