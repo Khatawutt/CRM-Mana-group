@@ -23,7 +23,7 @@
 
 1. **ใช้โดเมนหลักเท่านั้น** (`mana-smart-crm.vercel.app`) ห้ามชี้ Apps Script ไปที่ลิงก์ Preview — ทั้งสองโปรเจกต์เปิด Vercel SSO Protection ไว้ ลิงก์ Preview จะตอบ 401
 2. **คีย์ต้องเป็นของคุณเอง** สร้างด้วย `openssl rand -base64 32` (2 ค่า: Ratchayothin, Garden) แล้ววางใน Vercel กับ Apps Script เท่านั้น — อย่าส่งในแชทหรือ commit ลง repo
-3. **ฐานข้อมูลปลายทางต้องมี migration 0004–0006** (ตาราง `kds_queue_events` และคอลัมน์ `reservations.external_code`) ถ้าไม่แน่ใจให้รัน `npm run db:migrate` กับ `DATABASE_URL` นั้นก่อน (ปลอดภัย: ใช้ `IF NOT EXISTS`)
+3. **ฐานข้อมูลปลายทางต้องมี migration 0004–0006** (ตาราง `kds_queue_events` และคอลัมน์ `reservations.external_code`) ถ้าไม่แน่ใจให้รัน `npm run db:migrate` กับ `DATABASE_URL` นั้นก่อน (Drizzle ข้ามชุดที่เคยรันแล้วตามตารางประวัติ; ถ้าขึ้น error `already exists` ให้หยุดและแจ้งก่อน อย่าลบตาราง)
 4. **ยืนยันก่อนว่า DB ของ Dev แยกจาก Production** ถ้าไม่แยก ให้ข้ามเฟส 1 ไปทดสอบด้วยการจอง TEST บน Production ในเฟส 2
 
 ## เฟส 1 · ทดสอบบน Dev (ไม่กระทบหน้าร้าน)
