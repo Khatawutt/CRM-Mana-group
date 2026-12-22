@@ -86,10 +86,17 @@ export function signMemberTicket(payload: { purpose: MemberAuthPurpose; phone: s
   return `${body}.${hmacHex(`ticket:v1:${body}`, key)}`;
 }
 
-export function verifyMemberTicket(token: string, purpose: MemberAuthPurpose, key = pepper()) {
-  const [body, signature, extra] = token.split(".");
-  if (!body || !signature || extra) return null;
-  const expected = Buffer.from(hmacHex(`ticket:v1:${body}`, key));
+export function verifyMemberTicket(token: string, purpose: MemberAuthPurpose, key?: string) {
+  if (typeof token !== "string" || token.length === 0) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const [body, signature] = parts;
+  let verificationKey = key;
+  if (verificationKey === undefined) {
+    try { verificationKey = pepper(); }
+    catch { return null; }
+  }
+  const expected = Buffer.from(hmacHex(`ticket:v1:${body}`, verificationKey));
   const got = Buffer.from(signature);
   if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
   try {
