@@ -2,6 +2,7 @@ export type LegacyKdsBranchConfig = {
   branchCode: string;
   scriptUrl: string | null;
   sheetUrl: string | null;
+  reservationSheetUrl: string | null;
   actionToken: string | null;
 };
 
@@ -9,6 +10,18 @@ const DEFAULT_RATCH_SCRIPT_URL =
   "https://script.google.com/macros/s/AKfycbwXXEVJVTPfU4jF4Uh4ZMD-Je3wmGibKjgNpbv8CZ-JVAKJMdzHj350H1JzS8FbWzB_/exec";
 const DEFAULT_RATCH_SHEET_URL =
   "https://docs.google.com/spreadsheets/d/1cqtqFcxvCM_l6aZpkscfP76ndsg5RyM7Qv92-Qmb_EU/edit?gid=1306309405#gid=1306309405";
+const DEFAULT_RATCH_RESERVATION_SHEET_URL =
+  "https://docs.google.com/spreadsheets/d/1T-gB3TEeho61NTtK35bBNTmsML5DL8dm7s956yqu1n8/edit?gid=0#gid=0";
+
+export const DEFAULT_SUPERVISOR_CANCEL_REASONS = [
+  "สลิปไม่ถูกต้อง / ยอดเงินไม่ตรง",
+  "โต๊ะเต็ม / ไม่สามารถรับคิวได้",
+  "วัตถุดิบ / เมนูหมด",
+  "ลูกค้าขอยกเลิกเอง",
+  "ไม่สามารถติดต่อลูกค้าได้",
+  "เกินกำหนดเวลาชำระเงิน",
+  "อื่นๆ",
+] as const;
 
 export function getLegacyKdsBranchConfig(
   branchCode: string,
@@ -20,6 +33,9 @@ export function getLegacyKdsBranchConfig(
       branchCode: code,
       scriptUrl: process.env.KDS_LEGACY_SCRIPT_URL_RATCHAYOTHIN?.trim() || (prodMode ? DEFAULT_RATCH_SCRIPT_URL : null),
       sheetUrl: process.env.KDS_SHEET_URL_RATCHAYOTHIN?.trim() || (prodMode ? DEFAULT_RATCH_SHEET_URL : null),
+      reservationSheetUrl:
+        process.env.KDS_RESERVATION_SHEET_URL_RATCHAYOTHIN?.trim() ||
+        (prodMode ? DEFAULT_RATCH_RESERVATION_SHEET_URL : null),
       actionToken: process.env.KDS_ACTION_TOKEN_RATCHAYOTHIN?.trim() || null,
     };
   }
@@ -27,6 +43,7 @@ export function getLegacyKdsBranchConfig(
     branchCode: code,
     scriptUrl: process.env[`KDS_LEGACY_SCRIPT_URL_${code}`]?.trim() || null,
     sheetUrl: process.env[`KDS_SHEET_URL_${code}`]?.trim() || null,
+    reservationSheetUrl: process.env[`KDS_RESERVATION_SHEET_URL_${code}`]?.trim() || null,
     actionToken: process.env[`KDS_ACTION_TOKEN_${code}`]?.trim() || null,
   };
 }
@@ -43,6 +60,18 @@ export function bangkokCurrentYearMonth(now = new Date()): { year: number; month
 export function translateLegacyKdsError(message: string | undefined | null): string {
   const text = String(message || "");
   let m: RegExpMatchArray | null;
+  if (/Supervisor authorization failed/i.test(text)) {
+    return "รหัสหัวหน้างานไม่ถูกต้อง — กรุณาให้หัวหน้างานกรอกรหัสที่ถูกต้องอีกครั้ง";
+  }
+  if (/SUPERVISOR_CANCEL_CODE is not configured/i.test(text)) {
+    return "ยังไม่ได้ตั้งค่า SUPERVISOR_CANCEL_CODE หรือ KDS_ACTION_TOKEN ใน Apps Script";
+  }
+  if (/Cancellation reason is required/i.test(text)) {
+    return "กรุณาระบุสาเหตุการยกเลิกก่อนยืนยัน";
+  }
+  if (/Order status has changed/i.test(text)) {
+    return "สถานะคิวถูกอัปเดตแล้วจากเครื่องอื่น — กำลังรีเฟรชข้อมูลล่าสุด";
+  }
   if (/KDS authorization failed/i.test(text)) {
     return "รหัสผู้จัดการไม่ถูกต้อง — กรุณากรอกรหัส KDS Action Token ที่ถูกต้องอีกครั้ง";
   }
@@ -83,19 +112,49 @@ export function isValidSlipUrl(value: unknown): string {
   }
 }
 
+export function driveSlipPreviewUrl(value: unknown): string {
+  const safe = isValidSlipUrl(value);
+  if (!safe) return "";
+  const m = safe.match(/\/file\/d\/([^/?#]+)/);
+  return m ? `https://drive.google.com/file/d/${encodeURIComponent(m[1])}/preview` : "";
+}
+
+export type LegacyKdsBookingMeta = {
+  branch?: string;
+  bookingCode?: string;
+  iso?: string;
+  dmy?: string;
+  slot?: string;
+  guests?: number;
+  tables?: number;
+  zone?: string;
+  special?: string;
+  preorder?: boolean;
+  tableOnly?: boolean;
+  foodTotal?: number;
+  depositAmount?: number;
+  reference?: string;
+  minSpend?: number;
+  assignedTable?: string;
+  kitchenNote?: string;
+};
+
 export type LegacyKdsOrderItem = {
   name: string;
   quantity: number | null;
   rowIndex: number | null;
   status: string;
   cancelReason: string;
+  station: string;
 };
 
 export type LegacyKdsOrder = {
   orderId: string;
+  sheetName: string;
   rowIndex: number | null;
   room: string;
   name: string;
+  phone: string;
   menu: string;
   price: string;
   status: string;
@@ -104,10 +163,267 @@ export type LegacyKdsOrder = {
   timestamp: string;
   time: string;
   createdAt: string;
+  source: string;
+  queueNo: string;
+  scheduledFor: string;
+  bookingMeta: LegacyKdsBookingMeta | null;
+  acceptedAt: string;
   canCancel: boolean;
   cancelReasonOptions: string[];
   items: LegacyKdsOrderItem[];
 };
+
+export function parseLegacyBookingMeta(raw: unknown): LegacyKdsBookingMeta | null {
+  let obj: Record<string, unknown> | null = null;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    obj = raw as Record<string, unknown>;
+  } else if (typeof raw === "string" && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        obj = parsed as Record<string, unknown>;
+      }
+    } catch {
+      return null;
+    }
+  }
+  if (!obj) return null;
+  const numOrUndef = (v: unknown): number | undefined => {
+    if (v == null || v === "") return undefined;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : undefined;
+  };
+  const strOrUndef = (v: unknown): string | undefined => {
+    const s = String(v ?? "").trim();
+    return s || undefined;
+  };
+  return {
+    branch: strOrUndef(obj.branch),
+    bookingCode: strOrUndef(obj.bookingCode),
+    iso: strOrUndef(obj.iso),
+    dmy: strOrUndef(obj.dmy),
+    slot: strOrUndef(obj.slot),
+    guests: numOrUndef(obj.guests),
+    tables: numOrUndef(obj.tables),
+    zone: strOrUndef(obj.zone),
+    special: strOrUndef(obj.special),
+    preorder: typeof obj.preorder === "boolean" ? obj.preorder : undefined,
+    tableOnly: typeof obj.tableOnly === "boolean" ? obj.tableOnly : undefined,
+    foodTotal: numOrUndef(obj.foodTotal),
+    depositAmount: numOrUndef(obj.depositAmount),
+    reference: strOrUndef(obj.reference),
+    minSpend: numOrUndef(obj.minSpend),
+    assignedTable: strOrUndef(obj.assignedTable),
+    kitchenNote: strOrUndef(obj.kitchenNote),
+  };
+}
+
+export function isReservationSummaryItemName(name: string): boolean {
+  const s = String(name || "").trim();
+  return s.startsWith("📅 ") || /^จองโต๊ะล่วงหน้า\s*\(/.test(s);
+}
+
+export function dmyOrIsoToIsoDate(value: string | undefined | null): string {
+  const s = String(value || "").trim();
+  if (!s) return "";
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) {
+    let y = Number(m[1]);
+    if (y > 2400) y -= 543;
+    return `${y}-${String(Number(m[2])).padStart(2, "0")}-${String(Number(m[3])).padStart(2, "0")}`;
+  }
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) {
+    let y = Number(m[3]);
+    if (y > 2400) y -= 543;
+    return `${y}-${String(Number(m[2])).padStart(2, "0")}-${String(Number(m[1])).padStart(2, "0")}`;
+  }
+  return "";
+}
+
+export function extractReservationIsoDate(order: LegacyKdsOrder): string {
+  const meta = order.bookingMeta;
+  const fromMeta = dmyOrIsoToIsoDate(meta?.iso) || dmyOrIsoToIsoDate(meta?.dmy);
+  if (fromMeta) return fromMeta;
+  const fromSched = dmyOrIsoToIsoDate(order.scheduledFor);
+  if (fromSched) return fromSched;
+  const schedDate = order.scheduledFor ? new Date(order.scheduledFor) : null;
+  if (schedDate && !Number.isNaN(schedDate.getTime())) {
+    return bangkokTodayDateKey(schedDate);
+  }
+  const firstMenu = order.items[0]?.name || order.menu || "";
+  const m = firstMenu.match(/วันที่\s+(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{1,2}-\d{1,2})/);
+  if (m) {
+    const parsed = dmyOrIsoToIsoDate(m[1]);
+    if (parsed) return parsed;
+  }
+  const created = parseLegacyOrderDate(order);
+  return created ? bangkokTodayDateKey(created) : "";
+}
+
+export function extractReservationSlot(order: LegacyKdsOrder): string {
+  const metaSlot = String(order.bookingMeta?.slot || "").trim();
+  const rangeMatch = metaSlot.match(/(\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2})/);
+  if (rangeMatch) return rangeMatch[1].replace(/\s*-\s*/, " - ");
+  if (metaSlot && !/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}$/.test(metaSlot)) return metaSlot;
+  const schedMatch = String(order.scheduledFor || "").match(/(\d{1,2}:\d{2}(?:\s*-\s*\d{1,2}:\d{2})?)/);
+  if (schedMatch && schedMatch[1] !== "00:00") return schedMatch[1];
+  return metaSlot || order.time || "-";
+}
+
+export function isFutureScheduledOrder(order: LegacyKdsOrder, todayIso = bangkokTodayDateKey()): boolean {
+  if (order.status.trim().toLowerCase() !== "scheduled") return false;
+  const iso = extractReservationIsoDate(order);
+  return Boolean(iso && iso >= todayIso);
+}
+
+export function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return isoDate;
+  const utc = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + deltaDays);
+  return new Date(utc).toISOString().slice(0, 10);
+}
+
+/** Returns 7 ISO dates (Monday..Sunday) for the week containing anchorIso. */
+export function getBangkokWeekDates(anchorIso: string): string[] {
+  const m = anchorIso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return [];
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  const dow = d.getUTCDay(); // 0=Sun..6=Sat
+  const offsetToMon = dow === 0 ? -6 : 1 - dow;
+  const monIso = shiftIsoDate(anchorIso, offsetToMon);
+  return Array.from({ length: 7 }, (_, i) => shiftIsoDate(monIso, i));
+}
+
+export type MonthCalendarCell = {
+  iso: string;
+  day: number;
+  inMonth: boolean;
+};
+
+/** Returns Monday-first calendar cells covering the entire month (35 or 42 cells). */
+export function getBangkokMonthCalendarGrid(year: number, month: number): MonthCalendarCell[] {
+  const firstIso = `${year}-${String(month).padStart(2, "0")}-01`;
+  const firstDate = new Date(Date.UTC(year, month - 1, 1));
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const dow = firstDate.getUTCDay();
+  const leadDays = dow === 0 ? 6 : dow - 1;
+  const totalCells = Math.ceil((leadDays + lastDay) / 7) * 7;
+  const startIso = shiftIsoDate(firstIso, -leadDays);
+  const targetPrefix = `${year}-${String(month).padStart(2, "0")}-`;
+  return Array.from({ length: totalCells }, (_, i) => {
+    const iso = shiftIsoDate(startIso, i);
+    return {
+      iso,
+      day: Number(iso.slice(8, 10)),
+      inMonth: iso.startsWith(targetPrefix),
+    };
+  });
+}
+
+export type ReservationScheduleMode = "day" | "week" | "month";
+
+export function filterReservationsByPeriod(
+  orders: LegacyKdsOrder[],
+  mode: ReservationScheduleMode,
+  anchorIso: string,
+  includeClosed = false,
+): LegacyKdsOrder[] {
+  const weekSet = mode === "week" ? new Set(getBangkokWeekDates(anchorIso)) : null;
+  const monthPrefix = anchorIso.slice(0, 7);
+  return orders
+    .filter((o) => {
+      if (o.source !== "RESERVATION") return false;
+      const st = o.status.trim().toLowerCase();
+      if (!includeClosed && (st === "completed" || st === "cancelled")) return false;
+      const iso = extractReservationIsoDate(o);
+      if (!iso) return false;
+      if (mode === "day") return iso === anchorIso;
+      if (mode === "week") return Boolean(weekSet?.has(iso));
+      return iso.slice(0, 7) === monthPrefix;
+    })
+    .sort((a, b) => {
+      const da = extractReservationIsoDate(a);
+      const db = extractReservationIsoDate(b);
+      if (da !== db) return da.localeCompare(db);
+      return extractReservationSlot(a).localeCompare(extractReservationSlot(b));
+    });
+}
+
+export type BookingDisplayFields = {
+  guestName: string;
+  phone: string;
+  dateTime: string;
+  hasPreorder: boolean;
+  preorderLabel: string;
+  guests: number | null;
+  tables: number | null;
+  zone: string;
+  assignedTable: string;
+  special: string;
+  depositAmount: number;
+  foodTotal: number;
+  minSpend: number;
+  reference: string;
+};
+
+export function extractBookingDisplayFields(order: LegacyKdsOrder): BookingDisplayFields {
+  const meta = order.bookingMeta;
+  const rawName = String(order.name || "").trim();
+  const phoneInNameMatch = rawName.match(/\s*·\s*โทร\s+(.+)$/);
+  const guestName = rawName.split(/\s*·\s*โทร\s+/)[0].trim() || "-";
+  const phone = String(order.phone || "").trim() || (phoneInNameMatch ? phoneInNameMatch[1].trim() : "");
+
+  let dateTime = [meta?.dmy || meta?.iso, meta?.slot].filter(Boolean).join(" · ");
+  if (!dateTime && order.scheduledFor) {
+    dateTime = order.scheduledFor;
+  }
+  if (!dateTime) {
+    const firstMenu = order.items[0]?.name || order.menu || "";
+    const m = firstMenu.match(/^📅\s+([^(]+)/);
+    if (m) dateTime = m[1].trim();
+  }
+
+  const realFoodItems = order.items.filter(
+    (it) => it.status.toLowerCase() !== "cancelled" && !isReservationSummaryItemName(it.name),
+  );
+  const hasPreorder =
+    typeof meta?.preorder === "boolean"
+      ? meta.preorder
+      : realFoodItems.length > 0 && !/ยังไม่สั่งอาหาร|ไม่ได้สั่งอาหารล่วงหน้า/i.test(order.menu || "");
+
+  const foodTotal = meta?.foodTotal ?? (hasPreorder ? parseLegacyAmount(order.price) : 0);
+  const depositAmount = meta?.depositAmount ?? 0;
+  const minSpend = meta?.minSpend ?? 0;
+  const reference = meta?.reference ?? "";
+
+  let preorderLabel: string;
+  if (hasPreorder) {
+    const parts = [`สั่งอาหารล่วงหน้า${realFoodItems.length > 0 ? ` (${realFoodItems.length} รายการ)` : ""}`];
+    if (foodTotal > 0) parts.push(`ยอด ฿${foodTotal.toLocaleString("en-US")}`);
+    if (depositAmount > 0) parts.push(`มัดจำ ฿${depositAmount.toLocaleString("en-US")}`);
+    preorderLabel = parts.join(" · ");
+  } else {
+    preorderLabel = `ไม่ได้สั่งอาหารล่วงหน้า (จองโต๊ะอย่างเดียว${minSpend > 0 ? ` · ขั้นต่ำ ฿${minSpend.toLocaleString("en-US")}` : ""})`;
+  }
+
+  return {
+    guestName,
+    phone: phone || "-",
+    dateTime: dateTime || "-",
+    hasPreorder,
+    preorderLabel,
+    guests: meta?.guests ?? null,
+    tables: meta?.tables ?? null,
+    zone: meta?.zone ?? "",
+    assignedTable: meta?.assignedTable ?? "",
+    special: meta?.special ?? "",
+    depositAmount,
+    foodTotal,
+    minSpend,
+    reference,
+  };
+}
 
 export function normalizeLegacyOrders(rawOrders: unknown): LegacyKdsOrder[] {
   if (!Array.isArray(rawOrders)) return [];
@@ -128,16 +444,35 @@ export function normalizeLegacyOrders(rawOrders: unknown): LegacyKdsOrder[] {
             rowIndex: riNum != null && Number.isInteger(riNum) && riNum >= 2 ? riNum : null,
             status: String(it.status ?? o.status ?? o.Status ?? "").trim(),
             cancelReason: String(it.cancelReason ?? it["Cancel Reason"] ?? "").trim(),
+            station: String(it.station ?? it.Station ?? "").trim().toUpperCase(),
           };
         })
         .filter((it) => it.name.length > 0);
 
       const ri = o.rowIndex == null || o.rowIndex === "" ? null : Number(o.rowIndex);
+      const orderId = String(o.orderId ?? o.OrderID ?? o["Order ID"] ?? "").trim();
+      const sheetName = String(o.sheetName ?? "").trim();
+      const room = String(o.room ?? o.Room ?? "").trim();
+      const bookingMeta = parseLegacyBookingMeta(o.bookingMeta ?? o["Booking Meta"]);
+      const rawSource = String(o.source ?? o.Source ?? "").trim().toUpperCase();
+      const source: string =
+        rawSource && rawSource !== "HOTEL"
+          ? rawSource
+          : bookingMeta != null && (/^จอง\s+/i.test(room) || /^(?:RT|RSV)-/i.test(orderId) || Boolean(bookingMeta.bookingCode))
+            ? "RESERVATION"
+            : /^จอง\s+/i.test(room) || /^(?:RT|RSV)-/i.test(orderId)
+              ? "RESERVATION"
+              : /^cookie\s+/i.test(room) || /^CK-/i.test(orderId)
+                ? "COOKIE"
+                : "HOTEL";
+
       return {
-        orderId: String(o.orderId ?? o.OrderID ?? o["Order ID"] ?? "").trim(),
+        orderId,
+        sheetName,
         rowIndex: ri != null && Number.isInteger(ri) && ri >= 2 ? ri : null,
-        room: String(o.room ?? o.Room ?? "").trim(),
+        room,
         name: String(o.name ?? o["ชื่อ"] ?? "").trim(),
+        phone: String(o.phone ?? o.Phone ?? "").trim(),
         menu: String(o.menu ?? o["Menu Details"] ?? "").trim(),
         price: String(o.price ?? o.Price ?? "").trim(),
         status: String(o.status ?? o.Status ?? "").trim(),
@@ -146,6 +481,11 @@ export function normalizeLegacyOrders(rawOrders: unknown): LegacyKdsOrder[] {
         timestamp: String(o.timestamp ?? o.Timestamp ?? "").trim(),
         time: String(o.time ?? o["เวลา"] ?? "").trim(),
         createdAt: String(o.createdAt ?? "").trim(),
+        source,
+        queueNo: String(o.queueNo ?? o["Queue No"] ?? "").trim(),
+        scheduledFor: String(o.scheduledFor ?? o["Scheduled For"] ?? "").trim(),
+        bookingMeta,
+        acceptedAt: String(o.acceptedAt ?? o["Accepted At"] ?? "").trim(),
         canCancel: o.canCancel === true,
         cancelReasonOptions: Array.isArray(o.cancelReasonOptions)
           ? o.cancelReasonOptions.map((r) => String(r))
