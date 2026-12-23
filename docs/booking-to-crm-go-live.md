@@ -1,6 +1,6 @@
 # เปิดท่อ ระบบจอง → CRM → หน้าจอครัว (KDS)
 
-> สถานะ ณ 21 ธ.ค. 2026 · ทุกอย่างด้านล่าง **ยังไม่ได้ทำบนระบบจริง** (โค้ดพร้อมและทดสอบแล้ว รอเจ้าของระบบอนุมัติทีละขั้น)
+> สถานะ ณ 23 ธ.ค. 2026 · การส่งข้อมูลจาก Apps Script เข้า CRM **ยังไม่ได้เปิดบนระบบจริง** (โค้ดพร้อมและทดสอบแล้ว รอเจ้าของระบบอนุมัติทีละขั้น)
 
 ## ภาพรวม
 
@@ -9,15 +9,16 @@
    └→ Apps Script (Ratchayothin + Garden ใช้โปรเจกต์เดียวกัน)
         ├→ ชีต Master Database + LINE แจ้งทีม       ← ทำงานอยู่แล้ว
         ├→ POST /api/v1/reservations (ทุกการจอง)    → CRM หน้า /reservations
-        └→ POST /api/v1/events (เฉพาะที่สั่งอาหาร)  → CRM หน้า /kds
+        ├→ POST /api/v1/events (Garden ที่สั่งอาหาร) → CRM หน้า /kds
+        └→ KDS Sheets เดิม (Ratchayothin)          → CRM หน้า /kds  ← ทำงานอยู่แล้ว
 ```
+
+Ratchayothin เข้าหน้า /kds ผ่าน KDS Sheets อยู่แล้ว ตัวส่งจึง **ไม่** ส่ง `/api/v1/events` ของสาขานี้ ไม่อย่างนั้นครัวจะเห็นออเดอร์เดียวกัน 2 ใบ (ปรับได้ที่ Script Property `HUB_TICKET_BRANCHES` ค่าเริ่มต้น `GARDEN`)
 
 | ที่ | Branch / commit | สิ่งที่เปลี่ยน |
 |---|---|---|
-| CRM-Mana-group | `claude/sharp-darwin-3uqh47` (`163b8b1`) | KDS นับเวลาของ Pre-order จาก **วัน/รอบที่ลูกค้ามา** ไม่ใช่เวลาที่กดจอง + นับ "นัดล่วงหน้า" แยกจาก "ออเดอร์ค้าง" |
-| mana-booking | `claude/crm-booking-sync` (`2b6329d`) | ตัวส่งข้อมูล: คีย์แยกสาขา, retry, ตัดข้อความให้พอดี schema, ไม่สร้างซ้ำ, ฟังก์ชัน backfill |
-
-สถานะที่ตรวจเจอ: Production `mana-smart-crm` อยู่ที่ `5b895d5` · Dev preview อยู่ที่ `5e9426d` และ `163b8b1` (READY)
+| CRM-Mana-group | `claude/project-thread-uso2yw` | โค้ด production ปัจจุบัน (`24c552d`) + KDS นับเวลาของ Pre-order จาก **วัน/รอบที่ลูกค้ามา** ไม่ใช่เวลาที่กดจอง + นับ "นัดล่วงหน้า" แยกจาก "ออเดอร์ค้าง" |
+| mana-booking | `claude/project-thread-uso2yw` | `WebApp.gs` รุ่นล่าสุด (23 ธ.ค.) + ตัวส่งข้อมูล: คีย์แยกสาขา, retry, ตัดข้อความให้พอดี schema, ไม่สร้างซ้ำ, backfill ที่อ่านชีต 25 คอลัมน์ |
 
 ## ข้อควรรู้ก่อนเริ่ม
 
@@ -32,12 +33,12 @@
 |---|---|---|---|
 | 1 | สร้างคีย์ 2 ค่า (ดูข้อ 2) | คุณ | — |
 | 2 | Vercel → `mana-smart-crm-dev` → Env: เพิ่ม `INTEGRATION_API_KEY_RATCHAYOTHIN`, `INTEGRATION_API_KEY_GARDEN` (Sensitive) | คุณ | — |
-| 3 | Deploy `claude/sharp-darwin-3uqh47` เป็น Production ของโปรเจกต์ Dev | คุณ อนุมัติ / ให้ Claude ทำ | `mana-smart-crm-dev.vercel.app/kds` เปิดได้ |
-| 4 | Apps Script: วาง `BookingEmitter.gs` + แก้ `WebApp.gs` 1 บรรทัด (ดู diff ใน mana-booking) | คุณ | บันทึกได้ ไม่มี error |
+| 3 | Deploy `claude/project-thread-uso2yw` เป็น Production ของโปรเจกต์ Dev | คุณ อนุมัติ / ให้ Claude ทำ | `mana-smart-crm-dev.vercel.app/kds` เปิดได้ |
+| 4 | Apps Script: เก็บสำเนา `WebApp.gs` ตัวที่ใช้อยู่ไว้ก่อน แล้ววาง `BookingEmitter.gs` + `WebApp.gs` จาก mana-booking | คุณ | บันทึกได้ ไม่มี error |
 | 5 | Script Properties: `HUB_BASE_URL=https://mana-smart-crm-dev.vercel.app`, `HUB_INTEGRATION_KEY_RATCHAYOTHIN`, `HUB_INTEGRATION_KEY_GARDEN` (ยังไม่ตั้ง `HUB_EMITTER_ENABLED`) | คุณ | — |
 | 6 | รัน `crmSetupCheck()` | คุณ | ทั้ง 2 route ขึ้น `HTTP 400 (OK: route is live)` |
-| 7 | รัน `crmBackfillPreview()` | คุณ | Log แสดงรายการจองที่จะส่ง (ต้องมี `RT-261221-001`) |
-| 8 | ตั้ง `HUB_EMITTER_ENABLED=true` แล้วจอง **TEST** 1 รายการ (Ratchayothin, วันที่ +20 วัน, มี Pre-order) | คุณ | เห็นที่ Dev `/reservations` และ `/kds` ป้าย "⏰ dd/mm 11:00" **ไม่ขึ้นสีแดง** |
+| 7 | รัน `crmBackfillPreview()` | คุณ | Log แสดงรายการจองที่จะส่ง (เฉพาะการจองตั้งแต่วันนี้ไป) |
+| 8 | ตั้ง `HUB_EMITTER_ENABLED=true` แล้วจอง **TEST** 1 รายการ (Garden, วันที่ +20 วัน, มี Pre-order) | คุณ | เห็นที่ Dev `/reservations` และ `/kds` ป้าย "⏰ dd/mm 17:00" **ไม่ขึ้นสีแดง** |
 | 9 | ยกเลิกการจอง TEST ที่ `/reservations` | คุณ | ตั๋วบน KDS หายเอง |
 
 ## เฟส 2 · ขึ้น Production
@@ -46,7 +47,7 @@
 |---|---|---|
 | 1 | Vercel → `mana-smart-crm` → Env: ตั้ง `INTEGRATION_API_KEY_RATCHAYOTHIN`, `INTEGRATION_API_KEY_GARDEN` (ค่าใหม่ แยกจาก Dev) แล้ว Deploy โค้ดล่าสุด | `/kds` Production เปิดได้ ตัวเลขนัดล่วงหน้าแสดงถูก |
 | 2 | Apps Script: เปลี่ยน `HUB_BASE_URL=https://mana-smart-crm.vercel.app` และใส่คีย์ Production | `crmSetupCheck()` ขึ้น OK ทั้ง 2 route |
-| 3 | `crmBackfillPreview()` → `crmBackfillRatchayothin()` → `crmBackfillGarden()` | `RT-261221-001` ขึ้นที่ `/reservations`; ถ้ามี Pre-order ขึ้น `/kds` เป็น "⏰ พรุ่งนี้ 11:00" |
+| 3 | `crmBackfillPreview()` → `crmBackfillRatchayothin()` → `crmBackfillGarden()` | การจองที่ยังไม่ถึงวันขึ้นที่ `/reservations`; Pre-order ของ Garden ขึ้น `/kds` เป็น "⏰ วันที่ เวลา" |
 | 4 | จอง TEST 1 รายการบน Production แล้วยกเลิก | ผ่านแบบเดียวกับเฟส 1 ข้อ 8–9 |
 | 5 | Apps Script → Triggers → เพิ่ม `crmBackfillAll` แบบ Time-driven รายวัน ~06:00 | ตาข่ายนิรภัย: ถ้า CRM ล่มชั่วคราว การจองที่ตกหล่นจะถูกส่งซ้ำ (ไม่ซ้ำรายการ) |
 
@@ -55,18 +56,18 @@
 | สถานการณ์ | ทำอะไร | ผลต่อหน้าร้าน |
 |---|---|---|
 | ข้อมูลเข้า CRM ผิด/ท่วม | Apps Script → Script Properties → `HUB_EMITTER_ENABLED` = `false` (มีผลทันที) | ลูกค้าจองได้ตามปกติ ชีต+LINE ไม่เปลี่ยน |
-| หน้า KDS มีปัญหาหลัง deploy | Vercel → Deployments → Rollback เป็น `5b895d5` | ไม่กระทบระบบจอง |
+| หน้า KDS มีปัญหาหลัง deploy | Vercel → Deployments → Rollback เป็น deployment ก่อนหน้า (`24c552d`) | ไม่กระทบระบบจอง |
 
 ## ข้อจำกัดที่ต้องรู้ (ใส่ใน SOP หน้าร้าน)
 
 - **ยกเลิกการจองในชีตอย่างเดียว CRM ไม่รู้** → ให้ Supervisor กดยกเลิกที่ CRM `/reservations` (ระบบจะยกเลิกตั๋วบน KDS ให้อัตโนมัติ)
-- KDS แสดงเฉพาะการจองที่สั่งอาหารล่วงหน้า · การจองแค่โต๊ะอยู่ที่ `/reservations`
+- **กดยืนยัน/ยกเลิกคิว Ratchayothin บน KDS** อัปเดตชีตเท่านั้น สถานะใน CRM `/reservations` ต้องกดเอง
+- คิวรวมของ KDS แสดงเฉพาะการจองที่สั่งอาหารล่วงหน้า · การจองแค่โต๊ะอยู่ที่ `/reservations`
 - Backfill ส่งเฉพาะแถวที่บันทึกโดยเว็บ (`Web`) ที่วันที่ ≥ วันนี้ — แถวจาก Google Form เดิมไม่ถูกส่ง
 - สถานะมัดจำที่ส่งเข้า CRM มี 2 ค่า: `pending_verify` (มียอดโอน) / `none` — ยืนยันสลิปแล้วให้ปรับที่ CRM
 
 ## ตรวจโค้ดที่ทำไปแล้ว
 
-- CRM: lint, typecheck, `next build` ผ่าน · เทสต์ 70 ข้อ (ใหม่ 12 ข้อ: เวลา Bangkok, นัดล่วงหน้า, ใกล้เที่ยงคืน)
-- ตัวส่ง: `node --test tools/test_emitter.js` 22 ข้อผ่าน (รวมตรวจโครงสร้างแถวชีตกับ `webBuildRow_` จริง และส่งซ้ำแล้ว payload เหมือนเดิมทุกไบต์)
-- Payload จริงของทั้ง 2 สาขา (ข้อความยาวสุด/เมนู 120 บรรทัด) ผ่าน schema ของ CRM ตัวจริง
-- **ยังไม่ได้ทดสอบ:** การเรียก Apps Script จริงและคีย์จริง — ตรวจได้เฉพาะในเฟส 1/2
+- CRM: test, lint, typecheck, `next build`
+- ตัวส่ง: `node --test tools/test_emitter.js` 27 ข้อ (ใช้หัวตาราง 25 คอลัมน์ของชีตจริง และรูปแบบเก่าทั้ง 2 สาขา)
+- **ยังไม่ได้ทดสอบ:** การเรียก Apps Script จริงและคีย์จริง ตรวจได้เฉพาะในเฟส 1/2

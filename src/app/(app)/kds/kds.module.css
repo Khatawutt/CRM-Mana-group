@@ -64,6 +64,82 @@
   border-color: #ebc7bb;
 }
 
+.statBoxPending {
+  background: #fbf0d9;
+  border-color: #dfc38a;
+}
+
+.statBoxPending .statBoxNum {
+  color: #8a5e12;
+}
+
+.statBoxAlarm {
+  background: #b5523b;
+  border-color: #8f2f1c;
+  animation: kdsAlarmPulse 0.9s infinite;
+}
+
+.statBoxAlarm .statBoxNum,
+.statBoxAlarm .statBoxLabel {
+  color: #fff8f5;
+}
+
+@keyframes kdsAlarmPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(181, 82, 59, 0.55); }
+  50% { box-shadow: 0 0 0 10px rgba(181, 82, 59, 0); }
+}
+
+.pendingBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fbf0d9, #f6e4bd);
+  border: 1.5px solid #d5ab57;
+  color: #5c3f09;
+}
+
+.pendingBannerAlarm {
+  background: linear-gradient(135deg, #b5523b, #8f2f1c);
+  border-color: #6d1f10;
+  color: #fff8f5;
+  animation: kdsAlarmPulse 0.9s infinite;
+}
+
+.pendingBannerLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pendingBannerTitle {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.pendingBannerSub {
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+.toast {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 80;
+  padding: 11px 16px;
+  border-radius: 12px;
+  background: #283937;
+  color: #f6eedf;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 12px 30px -12px rgba(20, 32, 29, 0.55);
+}
+
 .statBoxNum {
   display: block;
   font-size: 26px;
@@ -201,6 +277,397 @@
   gap: 8px;
 }
 
+/* ---------- Separated Queue Lanes (Order Hotel vs Reservation Queue) ---------- */
+.laneSection {
+  margin-bottom: 22px;
+  padding: 14px 16px 16px;
+  border-radius: 16px;
+  background: rgba(255, 253, 248, 0.72);
+  border: 1px solid #e7dfcb;
+}
+
+.laneHotel {
+  border-top: 4px solid #2d5963;
+}
+
+.laneReservation {
+  border-top: 4px solid #a88030;
+}
+
+.laneCookie {
+  border-top: 4px solid #7b3650;
+}
+
+.laneHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #ebe3cf;
+}
+
+.laneTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.laneTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #283937;
+}
+
+.laneCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #283937;
+  color: #f6eedf;
+}
+
+.laneCountRes {
+  background: #8a5e12;
+}
+
+.laneCountCookie {
+  background: #7b3650;
+}
+
+.laneEmpty {
+  padding: 20px 14px;
+  text-align: center;
+  border-radius: 12px;
+  border: 1px dashed #ddd3bd;
+  background: #fffdf8;
+  color: #7c817f;
+  font-size: 13px;
+}
+
+.viewToggleGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #f2ead8;
+  border: 1px solid #dfd3b8;
+}
+
+.viewToggleBtn {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: #5c574d;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.viewToggleBtnActive {
+  background: #283937;
+  color: #f6eedf;
+}
+
+/* ---------- Reservation Schedule (Day / Week / Month Table & Calendar) ---------- */
+.schedWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.schedToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #faf5e8;
+  border: 1px solid #e6d8b5;
+}
+
+.schedNav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.schedPeriodLabel {
+  font-size: 14px;
+  font-weight: 700;
+  color: #283937;
+  padding: 0 6px;
+}
+
+.schedSummaryRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #5c574d;
+}
+
+.schedChipStat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fffdf8;
+  border: 1px solid #e2d6bc;
+  font-weight: 600;
+  color: #283937;
+}
+
+.schedTableScroll {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e7dfcb;
+  border-radius: 12px;
+  background: #fffdf8;
+}
+
+.schedTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  min-width: 780px;
+}
+
+.schedTable th {
+  text-align: left;
+  padding: 10px 12px;
+  background: #f5eedc;
+  color: #5c4b22;
+  font-size: 12px;
+  font-weight: 700;
+  border-bottom: 1px solid #e3d6b8;
+  white-space: nowrap;
+}
+
+.schedTable td {
+  padding: 10px 12px;
+  border-bottom: 1px dashed #ebe3d0;
+  vertical-align: top;
+  color: #283937;
+}
+
+.schedTable tr:last-child td {
+  border-bottom: 0;
+}
+
+.schedTable tr:hover td {
+  background: #fdf9ef;
+}
+
+.schedRowPending td {
+  background: #fffaf0;
+}
+
+.schedActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.schedBtnSm {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid #d6ccb3;
+  background: #fff;
+  color: #283937;
+  white-space: nowrap;
+}
+
+.schedBtnSm:hover:not(:disabled) {
+  border-color: #a88030;
+  background: #faf4e6;
+}
+
+.schedBtnSmPrimary {
+  background: #2c403f;
+  border-color: #2c403f;
+  color: #e4dbc0;
+}
+
+.schedBtnSmPrimary:hover:not(:disabled) {
+  background: #1f302f;
+}
+
+.weekGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(120px, 1fr));
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.weekCol {
+  background: #fffdf8;
+  border: 1px solid #e7dfcb;
+  border-radius: 12px;
+  padding: 8px;
+  min-height: 128px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.weekColToday {
+  border-color: #a88030;
+  background: #fdf9ee;
+  box-shadow: 0 0 0 1px rgba(168, 128, 48, 0.25);
+}
+
+.weekColHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #ebe3cf;
+  cursor: pointer;
+  background: transparent;
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  width: 100%;
+  text-align: left;
+  color: #283937;
+}
+
+.weekColHead:hover {
+  color: #8a5e12;
+}
+
+.weekDayName {
+  font-size: 11px;
+  color: #7c817f;
+  display: block;
+}
+
+.weekDayNum {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.weekChip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 7px;
+  border-radius: 8px;
+  background: #faf4e6;
+  border: 1px solid #e5d6b2;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+  color: #283937;
+}
+
+.weekChipPending {
+  background: #fbf0d9;
+  border-color: #d8a645;
+}
+
+.weekChip:hover {
+  border-color: #8a5e12;
+}
+
+.monthGridHead {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #7c683d;
+}
+
+.monthGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.monthCell {
+  min-height: 86px;
+  padding: 6px 7px;
+  border-radius: 10px;
+  border: 1px solid #e7dfcb;
+  background: #fffdf8;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  cursor: pointer;
+  color: #283937;
+}
+
+.monthCell:hover {
+  border-color: #a88030;
+  background: #fdf9ee;
+}
+
+.monthCellMuted {
+  opacity: 0.45;
+  background: #f7f4ec;
+}
+
+.monthCellToday {
+  border-color: #a88030;
+  box-shadow: 0 0 0 1px rgba(168, 128, 48, 0.35);
+}
+
+.monthCellSelected {
+  border-color: #283937;
+  background: #f4efe1;
+}
+
+.monthCellTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+
+.monthCellCount {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: #8a5e12;
+  color: #fffdf8;
+}
+
+.monthCellPreview {
+  font-size: 11px;
+  color: #5c574d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .grid {
   display: grid;
   gap: 14px;
@@ -322,6 +789,90 @@
   background: #fff;
   border: 1px solid #cfc4a8;
   color: #283937;
+}
+
+.badgeQueueHotel {
+  background: #283937;
+  color: #f6eedf;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+}
+
+.badgeQueueRes {
+  background: #8a5e12;
+  color: #fffaf0;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+}
+
+.badgePending {
+  background: #fbf0d9;
+  color: #8a5e12;
+  border: 1px solid #e3c88e;
+}
+
+.badgeScheduled {
+  background: #e9eff6;
+  color: #284b70;
+}
+
+.badgePreparing {
+  background: #e6eee1;
+  color: #2f5a33;
+}
+
+.badgeReady {
+  background: #d8ead5;
+  color: #1f4d24;
+}
+
+.cardReservation::before {
+  background: #8a5e12;
+}
+
+.cardPending {
+  border-color: #dfbe78;
+}
+
+.cardAlarm {
+  border-color: #b5523b;
+  animation: kdsAlarmPulse 0.9s infinite;
+}
+
+.bookingStrip {
+  margin: 0 16px 10px 20px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #faf4e6;
+  border: 1px solid #e7d8b5;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  font-size: 12.5px;
+  color: #3f4443;
+}
+
+.bookingStripRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  line-height: 1.35;
+}
+
+.bookingStripLabel {
+  color: #7c683d;
+  font-weight: 600;
+}
+
+.bookingStripMeta {
+  margin-top: 3px;
+  padding-top: 5px;
+  border-top: 1px dashed #e2d1aa;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: #5c574d;
 }
 
 .timer {
@@ -494,6 +1045,237 @@
 
 .btnCancel:hover:not(:disabled) {
   background: #f8e4dd;
+}
+
+.btnCancelTiny {
+  min-height: 24px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #9e6a5d;
+  background: transparent;
+  border: 1px solid #ead8d2;
+  cursor: pointer;
+  opacity: 0.72;
+  align-self: center;
+}
+
+.btnCancelTiny:hover:not(:disabled) {
+  opacity: 1;
+  color: #b5523b;
+  border-color: #d9a799;
+  background: #fdf4f1;
+}
+
+.btnAcceptHero {
+  min-height: 46px;
+  padding: 0 22px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 700;
+  background: #23593a;
+  color: #fffdf8;
+  border: 0;
+  cursor: pointer;
+  box-shadow: 0 8px 18px -10px rgba(35, 89, 58, 0.7);
+}
+
+.btnAcceptHero:hover:not(:disabled) {
+  background: #1a472d;
+}
+
+.btnAcceptHero:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btnKitchen {
+  background: #9c5b15;
+  color: #fffdf8;
+}
+
+.btnKitchen:hover:not(:disabled) {
+  background: #7f490f;
+}
+
+.btnReady {
+  background: #3d6d47;
+  color: #fffdf8;
+}
+
+.btnReady:hover:not(:disabled) {
+  background: #2d5536;
+}
+
+.incAlarmStrip {
+  padding: 10px 16px;
+  background: #b5523b;
+  color: #fff8f5;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.incNav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.incNavBtn {
+  padding: 3px 9px;
+  border-radius: 8px;
+  border: 1px solid #d6ccb3;
+  background: #fff;
+  color: #283937;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.incInfoGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  background: #faf5e8;
+  border: 1px solid #e7d9b8;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.incInfoCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.incInfoLabel {
+  font-size: 11px;
+  color: #7c683d;
+  font-weight: 600;
+}
+
+.incSlipBox {
+  border: 1px solid #e0d4b7;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.incSlipFrame {
+  width: 100%;
+  height: 240px;
+  border: 1px solid #e7dfcb;
+  border-radius: 8px;
+  background: #f7f4ec;
+}
+
+.incItemsBox {
+  border: 1px solid #e7dfcb;
+  border-radius: 12px;
+  padding: 6px 14px;
+  background: #fff;
+}
+
+.incOpts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.incModeRow {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.incModeOpt {
+  flex: 1 1 200px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid #d6ccb3;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fieldLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: #283937;
+}
+
+.fieldInput {
+  min-height: 38px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid #d6ccb3;
+  background: #fff;
+  color: #283937;
+  font-size: 13px;
+}
+
+.incFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border-top: 1px solid #e7dfcb;
+  background: rgba(242, 234, 215, 0.35);
+}
+
+.incFootRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.supSummary {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8e4dd;
+  border: 1px solid #ebc7bb;
+  color: #6b291a;
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.supAck {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fcf6e8;
+  border: 1px solid #e5d2a3;
+  font-size: 13px;
+  font-weight: 600;
+  color: #283937;
+  cursor: pointer;
 }
 
 .empty {

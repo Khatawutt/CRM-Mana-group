@@ -1,7 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { LegacyKdsOrder } from "@/lib/kds-legacy";
+import {
+  DEFAULT_SUPERVISOR_CANCEL_REASONS,
+  driveSlipPreviewUrl,
+  extractBookingDisplayFields,
+  extractReservationIsoDate,
+  extractReservationSlot,
+  filterReservationsByPeriod,
+  getBangkokMonthCalendarGrid,
+  getBangkokWeekDates,
+  isFutureScheduledOrder,
+  isReservationSummaryItemName,
+  shiftIsoDate,
+  type LegacyKdsOrder,
+  type ReservationScheduleMode,
+} from "@/lib/kds-legacy";
 import { computeKdsTiming, formatScheduledLabel } from "@/lib/kds-timing";
 import styles from "./kds.module.css";
 
@@ -46,7 +60,10 @@ type LegacyOrdersResponse = {
   configured: boolean;
   branchCode: string;
   sheetUrl: string | null;
+  reservationSheetUrl: string | null;
   hasServerToken: boolean;
+  supervisorCancelReasonOptions?: string[];
+  syncResult?: { status?: string; imported?: number; updated?: number; message?: string };
   orders: LegacyKdsOrder[];
   error?: string;
 };
@@ -103,7 +120,27 @@ const THAI_MONTHS = [
   "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค.",
 ];
 
+const THAI_WEEKDAYS_MON = ["จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."];
+
 const POLL_INTERVAL_MS = 8_000;
+const UNCONFIRMED_ALARM_MINUTES = 5;
+const ESCALATION_ALARM_DURATION_MS = 60_000;
+
+function legacyOrderKey(order: LegacyKdsOrder): string {
+  return String(order.orderId || order.rowIndex || `${order.room}|${order.timestamp || order.time}`);
+}
+
+function defaultReservationTargetStatus(order: LegacyKdsOrder): "Preparing" | "Scheduled" {
+  if (order.source !== "RESERVATION") return "Preparing";
+  const fields = extractBookingDisplayFields(order);
+  if (!fields.hasPreorder) return "Scheduled";
+  const m = String(order.scheduledFor || "").match(/^(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})/);
+  if (m) {
+    const targetMs = new Date(`${m[1]}T${m[2].padStart(2, "0")}:${m[3]}:00+07:00`).getTime();
+    if (Number.isFinite(targetMs) && targetMs - Date.now() > 30 * 60_000) return "Scheduled";
+  }
+  return "Preparing";
+}
 
 function bangkokDateKey(date = new Date()): string {
   return new Date(date.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
@@ -245,16 +282,45 @@ export function KdsBoard({
   const [legacyOrders, setLegacyOrders] = useState<LegacyKdsOrder[]>([]);
   const [legacyConfigured, setLegacyConfigured] = useState(false);
   const [sheetUrl, setSheetUrl] = useState<string | null>(null);
+  const [reservationSheetUrl, setReservationSheetUrl] = useState<string | null>(null);
   const [hasServerToken, setHasServerToken] = useState(false);
+  const [supervisorReasons, setSupervisorReasons] = useState<string[]>([...DEFAULT_SUPERVISOR_CANCEL_REASONS]);
   const [typeFilter, setTypeFilter] = useState<"all" | "legacy" | KdsEvent["eventType"]>("all");
-  const [statusFilter, setStatusFilter] = useState<"active" | "all" | KdsEvent["status"]>("active");
+  const [statusFilter, setStatusFilter] = useState<"active" | "pending" | "scheduled" | "all" | KdsEvent["status"]>("active");
   const [isOffline, setIsOffline] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [syncingRsv, setSyncingRsv] = useState(false);
+  const [reservationViewMode, setReservationViewMode] = useState<"cards" | "table">("cards");
+  const [scheduleMode, setScheduleMode] = useState<ReservationScheduleMode>("day");
+  const [scheduleAnchorIso, setScheduleAnchorIso] = useState(() => bangkokDateKey());
+  const [scheduleIncludeClosed, setScheduleIncludeClosed] = useState(false);
   const [printJob, setPrintJob] = useState<PrintJob | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Confirmation modal (หน้าต่างยืนยันรับคิว) + 5-min escalation alarm
+  const [incomingOpen, setIncomingOpen] = useState(false);
+  const [incomingActiveKey, setIncomingActiveKey] = useState<string>("");
+  const [incomingTargetMode, setIncomingTargetMode] = useState<"Preparing" | "Scheduled">("Preparing");
+  const [incomingTable, setIncomingTable] = useState("");
+  const [incomingNote, setIncomingNote] = useState("");
+  const [incomingBusy, setIncomingBusy] = useState(false);
+  const [incomingError, setIncomingError] = useState<string | null>(null);
+  const [alarmActive, setAlarmActive] = useState(false);
+  const [alarmLeftSec, setAlarmLeftSec] = useState(0);
+
+  // Supervisor cancel modal (ยกเลิกโดยหัวหน้างานรับทราบ)
+  const [supCancelOrder, setSupCancelOrder] = useState<LegacyKdsOrder | null>(null);
+  const [supReason, setSupReason] = useState("");
+  const [supReasonDetail, setSupReasonDetail] = useState("");
+  const [supName, setSupName] = useState("");
+  const [supAck, setSupAck] = useState(false);
+  const [supCode, setSupCode] = useState("");
+  const [supBusy, setSupBusy] = useState(false);
+  const [supError, setSupError] = useState<string | null>(null);
 
   // Sales closing modals
   const [dailyOpen, setDailyOpen] = useState(false);
@@ -276,30 +342,200 @@ export function KdsBoard({
   const csrfRef = useRef<{ token: string; expiresAt: number } | null>(null);
   const seenKeysRef = useRef<Set<string>>(new Set());
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const dismissedKeysRef = useRef<Set<string>>(new Set());
+  const alarmTriggeredKeysRef = useRef<Set<string>>(new Set());
+  const alarmEndsAtRef = useRef<number>(0);
+  const alarmPulseRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const alarmTickRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const alarmStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const legacyOrdersRef = useRef<LegacyKdsOrder[]>([]);
+  const incomingOpenRef = useRef(false);
+  const supCancelOpenRef = useRef(false);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 3500);
+  }, []);
+
+  const ensureAudioCtx = useCallback(() => {
+    const Ctx =
+      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return null;
+    if (!audioCtxRef.current) audioCtxRef.current = new Ctx();
+    if (audioCtxRef.current.state === "suspended") void audioCtxRef.current.resume();
+    return audioCtxRef.current;
+  }, []);
 
   const playChime = useCallback(() => {
     try {
-      const Ctx =
-        window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!Ctx) return;
-      if (!audioCtxRef.current) audioCtxRef.current = new Ctx();
-      const ctx = audioCtxRef.current;
-      if (ctx.state === "suspended") void ctx.resume();
+      const ctx = ensureAudioCtx();
+      if (!ctx) return;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = "sine";
       osc.frequency.setValueAtTime(587.33, ctx.currentTime);
       osc.frequency.setValueAtTime(880, ctx.currentTime + 0.14);
-      gain.gain.setValueAtTime(0.16, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+      gain.gain.setValueAtTime(0.35, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.65);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start();
-      osc.stop(ctx.currentTime + 0.6);
+      osc.stop(ctx.currentTime + 0.65);
     } catch {
       // Best effort audio
     }
+  }, [ensureAudioCtx]);
+
+  // เสียงแจ้งเตือนฉุกเฉินความดังสูงสุด (Gain = 1.0 + Compressor) ต่อเนื่อง 1 นาที เมื่อรายการรอยืนยันเกิน 5 นาที
+  const playUrgentAlarmBurst = useCallback(() => {
+    try {
+      const ctx = ensureAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      let dest: AudioNode = ctx.destination;
+      if (typeof ctx.createDynamicsCompressor === "function") {
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.setValueAtTime(-6, now);
+        comp.ratio.setValueAtTime(12, now);
+        comp.connect(ctx.destination);
+        dest = comp;
+      }
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(1.0, now);
+      master.connect(dest);
+
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      osc1.type = "square";
+      osc2.type = "sawtooth";
+      osc1.frequency.setValueAtTime(980, now);
+      osc1.frequency.setValueAtTime(1480, now + 0.18);
+      osc1.frequency.setValueAtTime(980, now + 0.36);
+      osc1.frequency.setValueAtTime(1760, now + 0.54);
+
+      osc2.frequency.setValueAtTime(490, now);
+      osc2.frequency.setValueAtTime(740, now + 0.18);
+      osc2.frequency.setValueAtTime(490, now + 0.36);
+      osc2.frequency.setValueAtTime(880, now + 0.54);
+
+      const g1 = ctx.createGain();
+      const g2 = ctx.createGain();
+      g1.gain.setValueAtTime(1.0, now);
+      g1.gain.exponentialRampToValueAtTime(0.01, now + 0.72);
+      g2.gain.setValueAtTime(0.85, now);
+      g2.gain.exponentialRampToValueAtTime(0.01, now + 0.72);
+
+      osc1.connect(g1);
+      g1.connect(master);
+      osc2.connect(g2);
+      g2.connect(master);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + 0.73);
+      osc2.stop(now + 0.73);
+    } catch {
+      // Best effort audio
+    }
+  }, [ensureAudioCtx]);
+
+  const stopEscalationAlarm = useCallback(() => {
+    alarmEndsAtRef.current = 0;
+    if (alarmPulseRef.current) clearInterval(alarmPulseRef.current);
+    if (alarmTickRef.current) clearInterval(alarmTickRef.current);
+    if (alarmStopRef.current) clearTimeout(alarmStopRef.current);
+    alarmPulseRef.current = null;
+    alarmTickRef.current = null;
+    alarmStopRef.current = null;
+    setAlarmActive(false);
+    setAlarmLeftSec(0);
   }, []);
+
+  const startEscalationAlarm = useCallback(
+    (keys: string[]) => {
+      for (const k of keys) alarmTriggeredKeysRef.current.add(k);
+      stopEscalationAlarm();
+      const endsAt = Date.now() + ESCALATION_ALARM_DURATION_MS;
+      alarmEndsAtRef.current = endsAt;
+      setAlarmActive(true);
+      setAlarmLeftSec(Math.ceil(ESCALATION_ALARM_DURATION_MS / 1000));
+      playUrgentAlarmBurst();
+      alarmPulseRef.current = setInterval(() => {
+        if (Date.now() >= alarmEndsAtRef.current) {
+          stopEscalationAlarm();
+          return;
+        }
+        playUrgentAlarmBurst();
+      }, 800);
+      alarmTickRef.current = setInterval(() => {
+        const left = Math.max(0, Math.ceil((alarmEndsAtRef.current - Date.now()) / 1000));
+        setAlarmLeftSec(left);
+        if (left <= 0) stopEscalationAlarm();
+      }, 1000);
+      alarmStopRef.current = setTimeout(() => stopEscalationAlarm(), ESCALATION_ALARM_DURATION_MS);
+    },
+    [playUrgentAlarmBurst, stopEscalationAlarm],
+  );
+
+  const openIncomingForOrder = useCallback((order: LegacyKdsOrder) => {
+    const k = legacyOrderKey(order);
+    dismissedKeysRef.current.delete(k);
+    setIncomingActiveKey(k);
+    setIncomingTargetMode(defaultReservationTargetStatus(order));
+    setIncomingTable(order.bookingMeta?.assignedTable || "");
+    setIncomingNote(order.bookingMeta?.kitchenNote || "");
+    setIncomingError(null);
+    setIncomingOpen(true);
+    incomingOpenRef.current = true;
+  }, []);
+
+  const evaluateUnconfirmedOrders = useCallback(
+    (orders: LegacyKdsOrder[], nowTimestamp: number) => {
+      const unconfirmed = orders.filter((o) => o.status.trim().toLowerCase() === "pending");
+      const activeKeys = new Set(unconfirmed.map(legacyOrderKey));
+      for (const k of Array.from(alarmTriggeredKeysRef.current)) {
+        if (!activeKeys.has(k)) alarmTriggeredKeysRef.current.delete(k);
+      }
+
+      if (unconfirmed.length === 0) {
+        dismissedKeysRef.current.clear();
+        if (incomingOpenRef.current) {
+          setIncomingOpen(false);
+          incomingOpenRef.current = false;
+        }
+        if (alarmEndsAtRef.current > 0) stopEscalationAlarm();
+        return;
+      }
+
+      const overdue = unconfirmed
+        .map((order) => {
+          const placed = parseLegacyTime(order.createdAt || order.timestamp || order.time);
+          const ageMs = placed ? nowTimestamp - placed.getTime() : 0;
+          return { order, key: legacyOrderKey(order), ageMs };
+        })
+        .filter((x) => x.ageMs >= UNCONFIRMED_ALARM_MINUTES * 60_000)
+        .sort((a, b) => b.ageMs - a.ageMs);
+
+      if (overdue.length === 0) {
+        if (alarmEndsAtRef.current > 0) stopEscalationAlarm();
+      } else {
+        const newlyOverdue = overdue.filter((x) => !alarmTriggeredKeysRef.current.has(x.key));
+        if (newlyOverdue.length > 0) {
+          openIncomingForOrder(newlyOverdue[0].order);
+          startEscalationAlarm(newlyOverdue.map((x) => x.key));
+          return;
+        }
+      }
+
+      const newlyUnconfirmed = unconfirmed.filter((o) => !dismissedKeysRef.current.has(legacyOrderKey(o)));
+      if (newlyUnconfirmed.length > 0 && !incomingOpenRef.current && !supCancelOpenRef.current) {
+        openIncomingForOrder(newlyUnconfirmed[0]);
+      }
+    },
+    [openIncomingForOrder, startEscalationAlarm, stopEscalationAlarm],
+  );
 
   const ensureCsrfToken = useCallback(async (force = false): Promise<string> => {
     const cached = csrfRef.current;
@@ -342,14 +578,16 @@ export function KdsBoard({
   }, [branchCode]);
 
   const fetchAllQueues = useCallback(
-    async (cursor?: string) => {
+    async (cursor?: string, syncReservations = false) => {
       const queueParams = new URLSearchParams({ branchCode, limit: "50" });
       if (cursor) queueParams.set("cursor", cursor);
+      const legacyParams = new URLSearchParams({ branchCode });
+      if (syncReservations) legacyParams.set("sync", "1");
 
       try {
         const [queueRes, legacyRes] = await Promise.all([
           fetch(`/api/kds/queue?${queueParams.toString()}`, { cache: "no-store" }),
-          cursor ? Promise.resolve(null) : fetch(`/api/kds/legacy/orders?branchCode=${encodeURIComponent(branchCode)}`, { cache: "no-store" }),
+          cursor ? Promise.resolve(null) : fetch(`/api/kds/legacy/orders?${legacyParams.toString()}`, { cache: "no-store" }),
         ]);
 
         let anyError: string | null = null;
@@ -379,9 +617,31 @@ export function KdsBoard({
           if (legacyRes.ok) {
             setLegacyConfigured(Boolean(legacyData.configured));
             setSheetUrl(legacyData.sheetUrl ?? null);
+            setReservationSheetUrl(legacyData.reservationSheetUrl ?? null);
             setHasServerToken(Boolean(legacyData.hasServerToken));
+            if (Array.isArray(legacyData.supervisorCancelReasonOptions) && legacyData.supervisorCancelReasonOptions.length) {
+              setSupervisorReasons(legacyData.supervisorCancelReasonOptions);
+            }
             newLegacy = Array.isArray(legacyData.orders) ? legacyData.orders : [];
             setLegacyOrders(newLegacy);
+            legacyOrdersRef.current = newLegacy;
+            evaluateUnconfirmedOrders(newLegacy, Date.now());
+            if (syncReservations && legacyData.syncResult) {
+              const sr = legacyData.syncResult;
+              if (sr.status === "success") {
+                const imp = Number(sr.imported) || 0;
+                const upd = Number(sr.updated) || 0;
+                showToast(
+                  imp > 0
+                    ? `✓ นำเข้าคิวจองใหม่ ${imp} รายการแล้ว`
+                    : upd > 0
+                      ? `✓ อัปเดตข้อมูลคิวจอง ${upd} รายการแล้ว`
+                      : "✓ คิวจองเป็นข้อมูลล่าสุดแล้ว",
+                );
+              } else if (sr.message) {
+                anyError = anyError || sr.message;
+              }
+            }
           } else if (legacyData.configured) {
             setLegacyConfigured(true);
             anyError = anyError || legacyData.error || "เชื่อมต่อระบบออเดอร์ Sheets เดิมไม่สำเร็จ";
@@ -396,7 +656,7 @@ export function KdsBoard({
           for (const o of newLegacy) {
             const st = o.status.toLowerCase();
             if (st !== "completed" && st !== "cancelled") {
-              currentKeys.add(`l:${o.orderId || o.rowIndex || o.room}`);
+              currentKeys.add(`l:${legacyOrderKey(o)}`);
             }
           }
           const prev = seenKeysRef.current;
@@ -413,15 +673,19 @@ export function KdsBoard({
         setErrorMessage("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กำลังแสดงข้อมูลล่าสุดที่อ่านสำเร็จ");
       }
     },
-    [branchCode, playChime, soundEnabled],
+    [branchCode, evaluateUnconfirmedOrders, playChime, showToast, soundEnabled],
   );
 
   const handleBranchChange = (nextCode: string) => {
     setBranchCode(nextCode);
     setLegacyOrders([]);
+    legacyOrdersRef.current = [];
     setDailySummary(null);
     setMonthlySummary(null);
     setErrorMessage(null);
+    setIncomingOpen(false);
+    incomingOpenRef.current = false;
+    stopEscalationAlarm();
   };
 
   useEffect(() => {
@@ -433,19 +697,27 @@ export function KdsBoard({
       if (typeof document !== "undefined" && document.hidden) return;
       void fetchAllQueues();
     }, POLL_INTERVAL_MS);
-    const tick = setInterval(() => setNowMs(Date.now()), 15_000);
+    const tick = setInterval(() => {
+      const now = Date.now();
+      setNowMs(now);
+      evaluateUnconfirmedOrders(legacyOrdersRef.current, now);
+    }, 5_000);
     return () => {
       clearTimeout(initial);
       clearInterval(poll);
       clearInterval(tick);
+      stopEscalationAlarm();
     };
-  }, [fetchAllQueues]);
+  }, [evaluateUnconfirmedOrders, fetchAllQueues, stopEscalationAlarm]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setDailyOpen(false);
         setMonthlyOpen(false);
+        setSupCancelOrder(null);
+        supCancelOpenRef.current = false;
+        setSupCode("");
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -498,14 +770,14 @@ export function KdsBoard({
     async (
       order: LegacyKdsOrder,
       payload:
-        | { action: "updateStatus"; status: "Completed" | "Cancelled"; reason?: string }
+        | { action: "updateStatus"; status: "Scheduled" | "Preparing" | "Ready" | "Completed" | "Cancelled"; reason?: string }
         | { action: "cancelItem"; rowIndex: number },
     ) => {
       if (!canTransition) return;
       const actionToken = promptActionTokenIfNeeded();
       if (!hasServerToken && !actionToken) return;
 
-      const key = `l:${order.orderId || order.rowIndex || order.room}`;
+      const key = `l:${legacyOrderKey(order)}`;
       setBusyKey(key);
       setErrorMessage(null);
       try {
@@ -536,6 +808,174 @@ export function KdsBoard({
     },
     [branchCode, canTransition, clearSessionActionToken, ensureCsrfToken, fetchAllQueues, hasServerToken, promptActionTokenIfNeeded],
   );
+
+  // ยืนยันรับคิว (acceptOrder) → ออกเลขคิว H-xxx / R-xxx
+  const handleAcceptIncoming = useCallback(
+    async (order: LegacyKdsOrder) => {
+      if (!canTransition || incomingBusy) return;
+      const actionToken = promptActionTokenIfNeeded();
+      if (!hasServerToken && !actionToken) return;
+
+      setIncomingBusy(true);
+      setIncomingError(null);
+      try {
+        const csrf = await ensureCsrfToken();
+        const res = await fetch("/api/kds/legacy/orders", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-csrf-token": csrf },
+          body: JSON.stringify({
+            action: "acceptOrder",
+            branchCode,
+            orderId: order.orderId || undefined,
+            rowIndex: order.rowIndex ?? undefined,
+            targetStatus: order.source === "RESERVATION" ? incomingTargetMode : "Preparing",
+            assignedTable: incomingTable.trim() || undefined,
+            kitchenNote: incomingNote.trim() || undefined,
+            ...(actionToken ? { actionToken } : {}),
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          queueNo?: string;
+          error?: string;
+          authFailed?: boolean;
+        };
+        if (!res.ok) {
+          if (data.authFailed) clearSessionActionToken();
+          setIncomingError(data.error || "ยืนยันรับคิวไม่สำเร็จ");
+          return;
+        }
+        dismissedKeysRef.current.delete(legacyOrderKey(order));
+        showToast(`✓ ยืนยันรับคิวแล้ว${data.queueNo ? ` · เลขคิว ${data.queueNo}` : ""}`);
+        await fetchAllQueues();
+      } catch {
+        setIncomingError("เชื่อมต่อระบบออเดอร์ไม่ได้ กรุณาลองใหม่");
+      } finally {
+        setIncomingBusy(false);
+      }
+    },
+    [
+      branchCode,
+      canTransition,
+      clearSessionActionToken,
+      ensureCsrfToken,
+      fetchAllQueues,
+      hasServerToken,
+      incomingBusy,
+      incomingNote,
+      incomingTable,
+      incomingTargetMode,
+      promptActionTokenIfNeeded,
+      showToast,
+    ],
+  );
+
+  // เปิดหน้าต่างยกเลิกโดยหัวหน้างานรับทราบ (รหัสกรอกใหม่ทุกครั้ง ห้ามจำไว้)
+  const openSupervisorCancel = useCallback((order: LegacyKdsOrder) => {
+    setSupCancelOrder(order);
+    supCancelOpenRef.current = true;
+    setSupReason("");
+    setSupReasonDetail("");
+    setSupName("");
+    setSupAck(false);
+    setSupCode("");
+    setSupError(null);
+  }, []);
+
+  const closeSupervisorCancel = useCallback(() => {
+    setSupCancelOrder(null);
+    supCancelOpenRef.current = false;
+    setSupCode("");
+    setSupError(null);
+  }, []);
+
+  const submitSupervisorCancel = useCallback(async () => {
+    if (!supCancelOrder || supBusy) return;
+    const picked = supReason.trim();
+    const detail = supReasonDetail.trim();
+    const supervisorName = supName.trim();
+    const supervisorCode = supCode.trim();
+    if (!picked) {
+      setSupError("กรุณาเลือกสาเหตุการยกเลิก");
+      return;
+    }
+    if (picked === "อื่นๆ" && detail.length < 2) {
+      setSupError("กรุณาระบุรายละเอียดสาเหตุเพิ่มเติม");
+      return;
+    }
+    if (supervisorName.length < 2) {
+      setSupError("กรุณาระบุชื่อหัวหน้างานที่รับทราบ");
+      return;
+    }
+    if (!supAck) {
+      setSupError("กรุณาติ๊กยืนยันว่าหัวหน้างานรับทราบและอนุมัติแล้ว");
+      return;
+    }
+    if (!supervisorCode) {
+      setSupError("กรุณากรอกรหัสหัวหน้างาน");
+      return;
+    }
+
+    const fullReason =
+      picked === "อื่นๆ" ? detail : detail ? `${picked}: ${detail}` : picked;
+
+    setSupBusy(true);
+    setSupError(null);
+    try {
+      const csrf = await ensureCsrfToken();
+      const res = await fetch("/api/kds/legacy/orders", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-csrf-token": csrf },
+        body: JSON.stringify({
+          action: "rejectOrder",
+          branchCode,
+          orderId: supCancelOrder.orderId || undefined,
+          rowIndex: supCancelOrder.rowIndex ?? undefined,
+          reason: fullReason,
+          supervisorName,
+          supervisorAcknowledged: true,
+          supervisorCode,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setSupCode("");
+        setSupError(data.error || "ยกเลิกรายการไม่สำเร็จ");
+        return;
+      }
+      closeSupervisorCancel();
+      showToast("บันทึกการยกเลิกโดยหัวหน้างานเรียบร้อยแล้ว");
+      await fetchAllQueues();
+    } catch {
+      setSupCode("");
+      setSupError("เชื่อมต่อระบบออเดอร์ไม่ได้ กรุณาลองใหม่");
+    } finally {
+      setSupBusy(false);
+    }
+  }, [
+    branchCode,
+    closeSupervisorCancel,
+    ensureCsrfToken,
+    fetchAllQueues,
+    showToast,
+    supAck,
+    supBusy,
+    supCancelOrder,
+    supCode,
+    supName,
+    supReason,
+    supReasonDetail,
+  ]);
+
+  const handleSyncReservations = useCallback(async () => {
+    if (syncingRsv) return;
+    setSyncingRsv(true);
+    try {
+      await fetchAllQueues(undefined, true);
+    } finally {
+      setSyncingRsv(false);
+    }
+  }, [fetchAllQueues, syncingRsv]);
 
   // Daily Sales Report
   const loadDailySummary = useCallback(
@@ -747,17 +1187,180 @@ export function KdsBoard({
     [legacyOrders],
   );
 
+  const unconfirmedLegacyOrders = useMemo(
+    () => pendingLegacyOrders.filter((o) => o.status.trim().toLowerCase() === "pending"),
+    [pendingLegacyOrders],
+  );
+
+  const reservationSheetCount = useMemo(
+    () => pendingLegacyOrders.filter((o) => o.source === "RESERVATION").length,
+    [pendingLegacyOrders],
+  );
+
+  const hotelSheetCount = useMemo(
+    () => pendingLegacyOrders.filter((o) => o.source === "HOTEL").length,
+    [pendingLegacyOrders],
+  );
+
+  const cookieSheetCount = useMemo(
+    () => pendingLegacyOrders.filter((o) => o.source === "COOKIE").length,
+    [pendingLegacyOrders],
+  );
+
+  const visibleLegacyOrders = useMemo(() => {
+    return legacyOrders.filter((o) => {
+      const st = o.status.trim().toLowerCase();
+      if (typeFilter === "cookie_order" && o.source !== "COOKIE") return false;
+      if (typeFilter === "legacy" && o.source !== "HOTEL") return false;
+      if (typeFilter === "hotel_order" && o.source !== "HOTEL") return false;
+      if (typeFilter === "booking" && o.source !== "RESERVATION") return false;
+
+      if (statusFilter === "active") return st !== "completed" && st !== "cancelled";
+      if (statusFilter === "pending" || statusFilter === "new") return st === "pending";
+      if (statusFilter === "scheduled") return st === "scheduled";
+      if (statusFilter === "acknowledged" || statusFilter === "preparing") return st === "preparing" || st === "ready";
+      if (statusFilter === "done") return st === "completed";
+      return true;
+    });
+  }, [legacyOrders, statusFilter, typeFilter]);
+
   const visibleUnifiedEvents = useMemo(() => {
     if (typeFilter === "legacy") return [];
     return events.filter((event) => {
       if (typeFilter !== "all" && event.eventType !== typeFilter) return false;
       if (statusFilter === "active") return event.status !== "done" && event.status !== "cancelled";
+      if (statusFilter === "pending") return event.status === "new";
+      if (statusFilter === "scheduled") return false;
       if (statusFilter !== "all") return event.status === statusFilter;
       return true;
     });
   }, [events, statusFilter, typeFilter]);
 
-  const showLegacyOrders = typeFilter === "all" || typeFilter === "legacy" || typeFilter === "hotel_order";
+  const visibleHotelOrders = useMemo(
+    () => visibleLegacyOrders.filter((o) => o.source === "HOTEL"),
+    [visibleLegacyOrders],
+  );
+
+  const visibleReservationOrders = useMemo(
+    () => visibleLegacyOrders.filter((o) => o.source === "RESERVATION"),
+    [visibleLegacyOrders],
+  );
+
+  const visibleOtherChannelOrders = useMemo(
+    () => visibleLegacyOrders.filter((o) => o.source !== "HOTEL" && o.source !== "RESERVATION"),
+    [visibleLegacyOrders],
+  );
+
+  const showHotelLane =
+    legacyConfigured && (typeFilter === "all" || typeFilter === "legacy" || typeFilter === "hotel_order");
+  const showReservationLane =
+    legacyConfigured && (typeFilter === "all" || typeFilter === "booking");
+  const showOtherLane =
+    visibleOtherChannelOrders.length > 0 || (legacyConfigured && typeFilter === "cookie_order");
+
+  const todayIso = useMemo(() => bangkokDateKey(new Date(nowMs)), [nowMs]);
+
+  const scheduledTableOrders = useMemo(
+    () => filterReservationsByPeriod(legacyOrders, scheduleMode, scheduleAnchorIso, scheduleIncludeClosed),
+    [legacyOrders, scheduleAnchorIso, scheduleIncludeClosed, scheduleMode],
+  );
+
+  const scheduleReservationsByDate = useMemo(() => {
+    const map = new Map<string, LegacyKdsOrder[]>();
+    for (const o of scheduledTableOrders) {
+      const iso = extractReservationIsoDate(o);
+      if (!iso) continue;
+      const list = map.get(iso) ?? [];
+      list.push(o);
+      map.set(iso, list);
+    }
+    return map;
+  }, [scheduledTableOrders]);
+
+  const scheduleStats = useMemo(() => {
+    let guests = 0;
+    let tables = 0;
+    let pending = 0;
+    for (const o of scheduledTableOrders) {
+      const f = extractBookingDisplayFields(o);
+      guests += f.guests ?? 0;
+      tables += f.tables ?? 0;
+      if (o.status.trim().toLowerCase() === "pending") pending += 1;
+    }
+    return { count: scheduledTableOrders.length, guests, tables, pending };
+  }, [scheduledTableOrders]);
+
+  const weekDates = useMemo(() => getBangkokWeekDates(scheduleAnchorIso), [scheduleAnchorIso]);
+
+  const monthGrid = useMemo(() => {
+    const y = Number(scheduleAnchorIso.slice(0, 4)) || curYm.year;
+    const m = Number(scheduleAnchorIso.slice(5, 7)) || curYm.month;
+    return { year: y, month: m, cells: getBangkokMonthCalendarGrid(y, m) };
+  }, [curYm.month, curYm.year, scheduleAnchorIso]);
+
+  const shiftSchedulePeriod = useCallback(
+    (delta: number) => {
+      if (scheduleMode === "day") {
+        setScheduleAnchorIso((prev) => shiftIsoDate(prev, delta));
+      } else if (scheduleMode === "week") {
+        setScheduleAnchorIso((prev) => shiftIsoDate(prev, delta * 7));
+      } else {
+        setScheduleAnchorIso((prev) => {
+          const y = Number(prev.slice(0, 4)) || curYm.year;
+          const m = (Number(prev.slice(5, 7)) || curYm.month) - 1 + delta;
+          const d = new Date(Date.UTC(y, m, 1));
+          return d.toISOString().slice(0, 10);
+        });
+      }
+    },
+    [curYm.month, curYm.year, scheduleMode],
+  );
+
+  const schedulePeriodTitle = useMemo(() => {
+    if (scheduleMode === "day") return formatThaiDate(scheduleAnchorIso);
+    if (scheduleMode === "week" && weekDates.length === 7) {
+      const a = weekDates[0];
+      const b = weekDates[6];
+      const d1 = Number(a.slice(8, 10));
+      const m1 = THAI_MONTHS[Number(a.slice(5, 7)) - 1] || "";
+      const d2 = Number(b.slice(8, 10));
+      const m2 = THAI_MONTHS[Number(b.slice(5, 7)) - 1] || "";
+      const y2 = b.slice(0, 4);
+      return `สัปดาห์ ${d1} ${m1} – ${d2} ${m2} ${y2}`;
+    }
+    return formatThaiMonth(monthGrid.year, monthGrid.month);
+  }, [monthGrid.month, monthGrid.year, scheduleAnchorIso, scheduleMode, weekDates]);
+
+  const showLegacyOrders = showHotelLane || showReservationLane || showOtherLane;
+
+  const incomingIndex = useMemo(() => {
+    if (!unconfirmedLegacyOrders.length) return -1;
+    const idx = unconfirmedLegacyOrders.findIndex((o) => legacyOrderKey(o) === incomingActiveKey);
+    return idx >= 0 ? idx : 0;
+  }, [incomingActiveKey, unconfirmedLegacyOrders]);
+
+  const activeIncomingOrder =
+    incomingOpen && incomingIndex >= 0 ? unconfirmedLegacyOrders[incomingIndex] : null;
+
+  const stepIncoming = (delta: number) => {
+    if (unconfirmedLegacyOrders.length <= 1) return;
+    const nextIdx = (incomingIndex + delta + unconfirmedLegacyOrders.length) % unconfirmedLegacyOrders.length;
+    openIncomingForOrder(unconfirmedLegacyOrders[nextIdx]);
+  };
+
+  const minimizeIncoming = () => {
+    for (const o of unconfirmedLegacyOrders) dismissedKeysRef.current.add(legacyOrderKey(o));
+    setIncomingOpen(false);
+    incomingOpenRef.current = false;
+  };
+
+  const acceptIncoming = () => {
+    if (activeIncomingOrder) void handleAcceptIncoming(activeIncomingOrder);
+  };
+
+  const cancelIncoming = () => {
+    if (activeIncomingOrder) openSupervisorCancel(activeIncomingOrder);
+  };
 
   const stats = useMemo(() => {
     const activeUnified = events.filter((e) => e.status !== "done" && e.status !== "cancelled");
@@ -766,16 +1369,19 @@ export function KdsBoard({
       return timing.phase === "running" && timing.level === "late";
     }).length;
     const lateLegacy = pendingLegacyOrders.filter((o) => {
-      const mins = elapsedMinutesFromDate(parseLegacyTime(o.timestamp || o.time), nowMs);
+      // คิวจองล่วงหน้า (Scheduled) สำหรับวันนัดหมายไม่ถือว่ารอเกินเวลาครัว
+      if (isFutureScheduledOrder(o, todayIso)) return false;
+      const mins = elapsedMinutesFromDate(parseLegacyTime(o.createdAt || o.timestamp || o.time), nowMs);
       return mins != null && mins >= 20;
     }).length;
     const scheduledUnified = activeUnified.filter((e) => computeKdsTiming(e, nowMs).phase === "scheduled").length;
     return {
       pendingTotal: activeUnified.length - scheduledUnified + pendingLegacyOrders.length,
       scheduledTotal: scheduledUnified,
+      unconfirmedTotal: unconfirmedLegacyOrders.length,
       lateTotal: lateUnified + lateLegacy,
     };
-  }, [events, nowMs, pendingLegacyOrders]);
+  }, [events, nowMs, pendingLegacyOrders, todayIso, unconfirmedLegacyOrders]);
 
   const clockHm = useMemo(() => {
     const d = new Date(nowMs);
@@ -821,6 +1427,490 @@ export function KdsBoard({
 
   const yearOptions = [curYm.year - 2, curYm.year - 1, curYm.year, curYm.year + 1];
 
+  const renderLegacyCard = (order: LegacyKdsOrder, idx: number) => {
+    const ordKey = legacyOrderKey(order);
+    const key = `l:${ordKey || idx}`;
+    const busy = busyKey === key;
+    const isRes = order.source === "RESERVATION";
+    const stLow = order.status.trim().toLowerCase();
+    const bookingFields = isRes ? extractBookingDisplayFields(order) : null;
+    const { room, guest } = splitRoom(order.room);
+    const guestDisplay = isRes ? bookingFields?.guestName || "" : order.name || guest;
+    const placed = parseLegacyTime(order.createdAt || order.timestamp || order.time);
+    const mins = elapsedMinutesFromDate(placed, nowMs);
+    const isFutureSched = isFutureScheduledOrder(order, todayIso);
+    const isEscalated = stLow === "pending" && mins != null && mins >= UNCONFIRMED_ALARM_MINUTES;
+    const level =
+      stLow === "completed" || stLow === "cancelled"
+        ? "done"
+        : isFutureSched
+          ? "ok"
+          : isEscalated || (mins != null && mins >= 20)
+            ? "late"
+            : mins != null && mins >= 10
+              ? "warn"
+              : "ok";
+    const allDisplayItems = legacyDisplayItems(order);
+    const items = isRes
+      ? allDisplayItems.filter((it) => !isReservationSummaryItemName(it.name))
+      : allDisplayItems;
+    const schedDateLabel = isFutureSched ? extractReservationIsoDate(order) : "";
+
+    return (
+      <article
+        key={key}
+        className={`${styles.card} ${isRes ? styles.cardReservation : ""} ${
+          stLow === "pending" ? styles.cardPending : ""
+        } ${isEscalated ? styles.cardAlarm : ""} ${
+          level === "done"
+            ? styles.cardDone
+            : level === "late"
+              ? styles.cardLate
+              : level === "warn"
+                ? styles.cardWarn
+                : ""
+        }`}
+      >
+        <div className={styles.cardHead}>
+          <div style={{ minWidth: 0 }}>
+            <div className={styles.badgeRow}>
+              {order.queueNo && (
+                <span className={`${styles.badge} ${isRes ? styles.badgeQueueRes : styles.badgeQueueHotel}`}>
+                  คิว {order.queueNo}
+                </span>
+              )}
+              <span
+                className={`${styles.badge} ${
+                  isRes
+                    ? styles.badgeBooking
+                    : order.source === "COOKIE"
+                      ? styles.badgeCookie
+                      : order.source === "HOTEL"
+                        ? styles.badgeHotel
+                        : styles.badgeStatus
+                }`}
+              >
+                {isRes
+                  ? "📅 จองโต๊ะ / คิว"
+                  : order.source === "COOKIE"
+                    ? "🍪 Cookie Orders"
+                    : order.source === "HOTEL"
+                      ? "🏨 Order Hotel"
+                      : `📦 ${order.sheetName || order.source}`}
+              </span>
+              {stLow === "pending" && (
+                <span className={`${styles.badge} ${styles.badgePending}`}>🔔 รอยืนยันรับ</span>
+              )}
+              {stLow === "scheduled" && (
+                <span className={`${styles.badge} ${styles.badgeScheduled}`}>🗓️ จองล่วงหน้า</span>
+              )}
+              {stLow === "preparing" && (
+                <span className={`${styles.badge} ${styles.badgePreparing}`}>🔥 กำลังทำ</span>
+              )}
+              {stLow === "ready" && (
+                <span className={`${styles.badge} ${styles.badgeReady}`}>🍽 พร้อมเสิร์ฟ</span>
+              )}
+              {order.slip && (
+                <a
+                  href={order.slip}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`${styles.badge} ${styles.badgeSlip}`}
+                >
+                  🧾 ดูสลิป
+                </a>
+              )}
+              {!order.slip && /alipay/i.test(order.payment) && (
+                <span className={`${styles.badge} ${styles.badgeHotel}`}>Alipay: ชำระที่ห้อง</span>
+              )}
+              {!order.slip && /pay on delivery|collect at room|ส่งถึงห้อง/i.test(order.payment) && (
+                <span className={`${styles.badge} ${styles.badgeHotel}`}>🚚 ชำระเมื่อส่งถึงห้อง</span>
+              )}
+              {!order.slip && /restaurant/i.test(order.payment) && (
+                <span className={`${styles.badge} ${styles.badgeBooking}`}>💵 ชำระที่ร้าน</span>
+              )}
+            </div>
+            <h3 className={styles.roomBig}>{room}</h3>
+            <div className={styles.meta}>
+              <span>สั่งเวลา {order.time || order.timestamp || "-"}</span>
+              {order.orderId && <span>#{order.orderId}</span>}
+              {guestDisplay && !isRes && <span>คุณ {guestDisplay}</span>}
+            </div>
+          </div>
+          {isFutureSched && schedDateLabel ? (
+            <span className={styles.timer} title="วันนัดหมายจองล่วงหน้า">
+              🗓️ {schedDateLabel.slice(8, 10)}/{schedDateLabel.slice(5, 7)}
+            </span>
+          ) : (
+            mins != null &&
+            level !== "done" && (
+              <span
+                className={`${styles.timer} ${
+                  level === "late" ? styles.timerLate : level === "warn" ? styles.timerWarn : ""
+                }`}
+              >
+                {mins} นาที
+              </span>
+            )
+          )}
+        </div>
+
+        {/* ข้อมูลการจองครบ 4 ส่วน: 1. ชื่อ 2. เบอร์โทร 3. วันที่และเวลา 4. การสั่งล่วงหน้า */}
+        {isRes && bookingFields && (
+          <div className={styles.bookingStrip}>
+            <div className={styles.bookingStripRow}>
+              <span className={styles.bookingStripLabel}>1. ชื่อ:</span>
+              <strong>{bookingFields.guestName}</strong>
+            </div>
+            <div className={styles.bookingStripRow}>
+              <span className={styles.bookingStripLabel}>2. เบอร์โทร:</span>
+              {bookingFields.phone !== "-" ? (
+                <a
+                  href={`tel:${bookingFields.phone}`}
+                  style={{ color: "#283937", fontWeight: 700, textDecoration: "none" }}
+                >
+                  {bookingFields.phone}
+                </a>
+              ) : (
+                <strong>-</strong>
+              )}
+            </div>
+            <div className={styles.bookingStripRow}>
+              <span className={styles.bookingStripLabel}>3. วันที่/เวลา:</span>
+              <strong>{bookingFields.dateTime}</strong>
+            </div>
+            <div className={styles.bookingStripRow}>
+              <span className={styles.bookingStripLabel}>4. การสั่งล่วงหน้า:</span>
+              <strong>{bookingFields.preorderLabel}</strong>
+            </div>
+            {(bookingFields.guests || bookingFields.zone || bookingFields.assignedTable || bookingFields.special) && (
+              <div className={styles.bookingStripMeta}>
+                {bookingFields.guests && (
+                  <span>
+                    จำนวน <strong>{bookingFields.guests} ท่าน</strong>
+                    {bookingFields.tables ? ` (${bookingFields.tables} โต๊ะ)` : ""}
+                  </span>
+                )}
+                {bookingFields.zone && (
+                  <span>
+                    โซน <strong>{bookingFields.zone}</strong>
+                  </span>
+                )}
+                {bookingFields.assignedTable && (
+                  <span>
+                    โต๊ะ <strong>{bookingFields.assignedTable}</strong>
+                  </span>
+                )}
+                {bookingFields.special && (
+                  <span>
+                    พิเศษ: <strong>{bookingFields.special}</strong>
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className={styles.items}>
+          {items.length === 0 ? (
+            <div className={styles.itemRow} style={{ fontSize: 13, color: "#7c817f" }}>
+              {isRes ? "จองโต๊ะอย่างเดียว · ยังไม่ได้สั่งอาหารล่วงหน้า" : "ไม่พบรายการ"}
+            </div>
+          ) : (
+            items.map((item) => {
+              const parts = splitItemName(item.name);
+              return (
+                <div
+                  key={`${key}-${item.index}`}
+                  className={`${styles.itemRow} ${item.cancelled ? styles.itemCancelled : ""}`}
+                >
+                  <div>
+                    <div className={styles.itemName}>
+                      {parts.main}
+                      {parts.english && <span className={styles.itemEn}>{parts.english}</span>}
+                    </div>
+                    {parts.note && <div className={styles.itemNote}>✎ {parts.note}</div>}
+                    {item.cancelled && item.cancelReason && (
+                      <div className={styles.itemEn}>ยกเลิก · {item.cancelReason}</div>
+                    )}
+                  </div>
+                  <span className={styles.itemSide}>
+                    {canManage && item.cancellable && item.rowIndex && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className={styles.itemCancelBtn}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `ยืนยันยกเลิกรายการ "${parts.main}" (ห้อง ${room}) หรือไม่?\nหมายเหตุ: ระบบไม่คืนเงินอัตโนมัติ`,
+                            )
+                          ) {
+                            void handleLegacyAction(order, { action: "cancelItem", rowIndex: item.rowIndex! });
+                          }
+                        }}
+                      >
+                        ✕ ยกเลิก
+                      </button>
+                    )}
+                    {item.quantity && <span className={styles.qty}>×{item.quantity}</span>}
+                  </span>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className={styles.cardFoot}>
+          <span className={styles.price}>฿{formatMoney(order.price)}</span>
+          <div className={styles.btns}>
+            {canTransition && stLow !== "completed" && stLow !== "cancelled" && (
+              <button
+                type="button"
+                disabled={busy}
+                className={styles.btnCancelTiny}
+                title="ยกเลิก (ต้องระบุสาเหตุและรหัสหัวหน้างาน)"
+                onClick={() => openSupervisorCancel(order)}
+              >
+                ยกเลิก
+              </button>
+            )}
+            <button
+              type="button"
+              className={`${styles.btn} ${styles.btnPrint}`}
+              title={isRes ? "พิมพ์ใบคิวออกที่ Bar Station" : "พิมพ์ใบออเดอร์ Bar"}
+              onClick={() => triggerManualPrint({ kind: "legacy", order })}
+            >
+              {isRes ? "🖨 พิมพ์คิว" : "🖨 พิมพ์ Bar"}
+            </button>
+            {canTransition && stLow === "pending" && (
+              <button
+                type="button"
+                disabled={busy}
+                className={`${styles.btn} ${styles.btnPrimary}`}
+                onClick={() => openIncomingForOrder(order)}
+              >
+                {busy ? "กำลังบันทึก…" : "✓ ยืนยันรับคิว"}
+              </button>
+            )}
+            {canTransition && stLow === "scheduled" && (
+              <>
+                {bookingFields?.hasPreorder && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={`${styles.btn} ${styles.btnKitchen}`}
+                    onClick={() => void handleLegacyAction(order, { action: "updateStatus", status: "Preparing" })}
+                  >
+                    🔥 ส่งเข้าครัวเลย
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={busy}
+                  className={`${styles.btn} ${styles.btnPrimary}`}
+                  onClick={() => void handleLegacyAction(order, { action: "updateStatus", status: "Completed" })}
+                >
+                  {busy ? "กำลังบันทึก…" : "✓ ลูกค้ามาถึงแล้ว"}
+                </button>
+              </>
+            )}
+            {canTransition && stLow === "preparing" && (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className={`${styles.btn} ${styles.btnReady}`}
+                  onClick={() => void handleLegacyAction(order, { action: "updateStatus", status: "Ready" })}
+                >
+                  🍽 พร้อมเสิร์ฟ
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className={`${styles.btn} ${styles.btnPrimary}`}
+                  onClick={() => void handleLegacyAction(order, { action: "updateStatus", status: "Completed" })}
+                >
+                  {busy ? "กำลังบันทึก…" : "✓ เสิร์ฟแล้ว"}
+                </button>
+              </>
+            )}
+            {canTransition && stLow === "ready" && (
+              <button
+                type="button"
+                disabled={busy}
+                className={`${styles.btn} ${styles.btnPrimary}`}
+                onClick={() => void handleLegacyAction(order, { action: "updateStatus", status: "Completed" })}
+              >
+                {busy ? "กำลังบันทึก…" : "✓ เสิร์ฟแล้ว"}
+              </button>
+            )}
+          </div>
+        </div>
+      </article>
+    );
+  };
+
+  const renderReservationTableRows = (rows: LegacyKdsOrder[]) => (
+    <div className={styles.schedTableScroll}>
+      <table className={styles.schedTable}>
+        <thead>
+          <tr>
+            <th>คิว / รหัสจอง</th>
+            <th>วันที่ &amp; รอบเวลา</th>
+            <th>1. ชื่อ &amp; 2. เบอร์โทร</th>
+            <th>จำนวน / โซน / โต๊ะ</th>
+            <th>4. การสั่งล่วงหน้า</th>
+            <th>สถานะ</th>
+            <th>จัดการ</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.length === 0 ? (
+            <tr>
+              <td colSpan={7} style={{ textAlign: "center", padding: "24px 12px", color: "#7c817f" }}>
+                ไม่มีคิวจองโต๊ะในช่วงเวลานี้
+              </td>
+            </tr>
+          ) : (
+            rows.map((order, idx) => {
+              const ordKey = legacyOrderKey(order);
+              const busy = busyKey === `l:${ordKey || idx}`;
+              const stLow = order.status.trim().toLowerCase();
+              const fields = extractBookingDisplayFields(order);
+              const iso = extractReservationIsoDate(order);
+              const slot = extractReservationSlot(order);
+              return (
+                <tr key={`tbl-${ordKey || idx}`} className={stLow === "pending" ? styles.schedRowPending : undefined}>
+                  <td>
+                    <div className={styles.badgeRow}>
+                      {order.queueNo && (
+                        <span className={`${styles.badge} ${styles.badgeQueueRes}`}>คิว {order.queueNo}</span>
+                      )}
+                    </div>
+                    <div style={{ fontWeight: 700, marginTop: 2 }}>{order.orderId || order.room}</div>
+                  </td>
+                  <td style={{ whiteSpace: "nowrap" }}>
+                    <div style={{ fontWeight: 700 }}>{iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "-"}</div>
+                    <div style={{ fontSize: 12, color: "#5c574d" }}>{slot}</div>
+                  </td>
+                  <td>
+                    <div style={{ fontWeight: 700 }}>{fields.guestName}</div>
+                    {fields.phone !== "-" ? (
+                      <a href={`tel:${fields.phone}`} style={{ fontSize: 12, color: "#2d5963", fontWeight: 600, textDecoration: "none" }}>
+                        📞 {fields.phone}
+                      </a>
+                    ) : (
+                      <span style={{ fontSize: 12, color: "#7c817f" }}>-</span>
+                    )}
+                  </td>
+                  <td>
+                    <div>
+                      <strong>{fields.guests || "-"} ท่าน</strong>
+                      {fields.tables ? ` (${fields.tables} โต๊ะ)` : ""}
+                    </div>
+                    <div style={{ fontSize: 12, color: "#5c574d" }}>
+                      {fields.zone || "ห้องแอร์"}
+                      {fields.assignedTable ? ` · โต๊ะ ${fields.assignedTable}` : ""}
+                    </div>
+                    {fields.special && <div style={{ fontSize: 11.5, color: "#8a5e12" }}>✎ {fields.special}</div>}
+                  </td>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>{fields.preorderLabel}</div>
+                    {order.slip && (
+                      <a
+                        href={order.slip}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`${styles.badge} ${styles.badgeSlip}`}
+                        style={{ marginTop: 4 }}
+                      >
+                        🧾 ดูสลิป
+                      </a>
+                    )}
+                  </td>
+                  <td style={{ whiteSpace: "nowrap" }}>
+                    {stLow === "pending" && <span className={`${styles.badge} ${styles.badgePending}`}>🔔 รอยืนยันรับ</span>}
+                    {stLow === "scheduled" && <span className={`${styles.badge} ${styles.badgeScheduled}`}>🗓️ จองล่วงหน้า</span>}
+                    {stLow === "preparing" && <span className={`${styles.badge} ${styles.badgePreparing}`}>🔥 กำลังทำ</span>}
+                    {stLow === "ready" && <span className={`${styles.badge} ${styles.badgeReady}`}>🍽 พร้อมเสิร์ฟ</span>}
+                    {stLow === "completed" && <span className={`${styles.badge} ${styles.badgeReady}`}>✓ เสร็จแล้ว</span>}
+                    {stLow === "cancelled" && <span className={`${styles.badge} ${styles.badgeCookie}`}>✕ ยกเลิก</span>}
+                  </td>
+                  <td>
+                    <div className={styles.schedActions}>
+                      {canTransition && stLow === "pending" && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={`${styles.schedBtnSm} ${styles.schedBtnSmPrimary}`}
+                          onClick={() => openIncomingForOrder(order)}
+                        >
+                          ✓ ยืนยันรับคิว
+                        </button>
+                      )}
+                      {canTransition && stLow === "scheduled" && (
+                        <>
+                          {fields.hasPreorder && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={styles.schedBtnSm}
+                              onClick={() => void handleLegacyAction(order, { action: "updateStatus", status: "Preparing" })}
+                            >
+                              🔥 ส่งครัว
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busy}
+                            className={`${styles.schedBtnSm} ${styles.schedBtnSmPrimary}`}
+                            onClick={() => void handleLegacyAction(order, { action: "updateStatus", status: "Completed" })}
+                          >
+                            ✓ มาถึงแล้ว
+                          </button>
+                        </>
+                      )}
+                      {(stLow === "preparing" || stLow === "ready") && canTransition && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={`${styles.schedBtnSm} ${styles.schedBtnSmPrimary}`}
+                          onClick={() => void handleLegacyAction(order, { action: "updateStatus", status: "Completed" })}
+                        >
+                          ✓ เสิร์ฟแล้ว
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className={styles.schedBtnSm}
+                        title="พิมพ์ใบคิวออกที่ Bar Station"
+                        onClick={() => triggerManualPrint({ kind: "legacy", order })}
+                      >
+                        🖨 พิมพ์คิว
+                      </button>
+                      {canTransition && stLow !== "completed" && stLow !== "cancelled" && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={styles.btnCancelTiny}
+                          title="ยกเลิก (ต้องระบุสาเหตุและรหัสหัวหน้างาน)"
+                          onClick={() => openSupervisorCancel(order)}
+                        >
+                          ยกเลิก
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+
   return (
     <div className={styles.root}>
       {/* Top Bar matching original restaurant-kds */}
@@ -838,6 +1928,18 @@ export function KdsBoard({
             <div className={styles.statBox}>
               <span className={styles.statBoxNum}>{stats.pendingTotal}</span>
               <span className={styles.statBoxLabel}>ออเดอร์ค้าง</span>
+            </div>
+            <div
+              className={`${styles.statBox} ${
+                alarmActive ? styles.statBoxAlarm : stats.unconfirmedTotal > 0 ? styles.statBoxPending : ""
+              }`}
+              style={{ cursor: stats.unconfirmedTotal > 0 ? "pointer" : undefined }}
+              onClick={() => {
+                if (unconfirmedLegacyOrders.length > 0) openIncomingForOrder(unconfirmedLegacyOrders[0]);
+              }}
+            >
+              <span className={styles.statBoxNum}>{stats.unconfirmedTotal}</span>
+              <span className={styles.statBoxLabel}>รอยืนยันรับคิว</span>
             </div>
             {stats.scheduledTotal > 0 && (
               <div className={styles.statBox}>
@@ -887,6 +1989,39 @@ export function KdsBoard({
             {soundEnabled ? "🔊 เสียงเตือนเปิดอยู่" : "🔇 เปิดเสียงเตือน"}
           </button>
 
+          {branchCode === "RATCHAYOTHIN" && legacyConfigured && (
+            <button
+              type="button"
+              className={`${styles.toolBtn} ${reservationViewMode === "table" ? styles.toolBtnOn : ""}`}
+              onClick={() => {
+                const next = reservationViewMode === "table" ? "cards" : "table";
+                setReservationViewMode(next);
+                if (next === "table" && typeFilter !== "all" && typeFilter !== "booking") {
+                  setTypeFilter("booking");
+                }
+              }}
+            >
+              {reservationViewMode === "table" ? "📋 ดูคิวจองแบบการ์ด" : "🗓️ ตารางคิวจอง (วัน/สัปดาห์/เดือน)"}
+            </button>
+          )}
+
+          {branchCode === "RATCHAYOTHIN" && legacyConfigured && (
+            <button
+              type="button"
+              disabled={syncingRsv}
+              className={styles.toolBtn}
+              onClick={() => void handleSyncReservations()}
+            >
+              {syncingRsv ? "⏳ กำลังซิงก์…" : "🔄 ซิงก์คิวจอง"}
+            </button>
+          )}
+
+          {canViewReports && reservationSheetUrl && (
+            <a href={reservationSheetUrl} target="_blank" rel="noopener noreferrer" className={styles.toolBtn}>
+              📅 ชีตจองคิว
+            </a>
+          )}
+
           {canViewReports && sheetUrl && (
             <a href={sheetUrl} target="_blank" rel="noopener noreferrer" className={styles.toolBtn}>
               📊 Sheets
@@ -921,13 +2056,41 @@ export function KdsBoard({
 
       {errorMessage && <div className={styles.alert}>⚠️ {errorMessage}</div>}
 
+      {/* Pending Confirmation Alert Banner */}
+      {unconfirmedLegacyOrders.length > 0 && (
+        <div className={`${styles.pendingBanner} ${alarmActive ? styles.pendingBannerAlarm : ""}`}>
+          <div className={styles.pendingBannerLeft}>
+            <span style={{ fontSize: 22 }}>{alarmActive ? "🚨" : "🔔"}</span>
+            <div>
+              <div className={styles.pendingBannerTitle}>
+                {alarmActive
+                  ? `ฉุกเฉิน! มีรายการรอยืนยันรับคิวเกิน 5 นาที (${unconfirmedLegacyOrders.length} รายการ)`
+                  : `มี ${unconfirmedLegacyOrders.length} รายการรอยืนยันรับเข้าคิว`}
+              </div>
+              <div className={styles.pendingBannerSub}>
+                {alarmActive
+                  ? `ส่งเสียงแจ้งเตือนความดังสูงสุดต่อเนื่อง 1 นาที (เหลือ ${alarmLeftSec} วินาที) — กดยืนยันรับคิวเพื่อหยุดเสียง`
+                  : "กดเปิดหน้าต่างเพื่อตรวจสอบข้อมูลครบ 4 ส่วน / สลิป และกดยืนยันรับคิว (H / R)"}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.btnPrimary}`}
+            onClick={() => openIncomingForOrder(unconfirmedLegacyOrders[0])}
+          >
+            ✓ เปิดหน้าต่างยืนยันรับคิว
+          </button>
+        </div>
+      )}
+
       {/* Filter Pills */}
       <div className={styles.filters}>
         {([
           ["all", "ทุกช่องทาง"],
-          ["legacy", `In-Room (Sheets เดิม · ${pendingLegacyOrders.length})`],
-          ["booking", "จองโต๊ะ (Pre-order)"],
-          ["cookie_order", "ออเดอร์คุกกี้"],
+          ["legacy", `🏨 Order Hotel / คิว H (${hotelSheetCount})`],
+          ["booking", `📅 คิวจองโต๊ะ / คิว R (${reservationSheetCount})`],
+          ["cookie_order", `🍪 ออเดอร์คุกกี้ / คิว C (${cookieSheetCount})`],
           ["hotel_order", "In-Room (CRM Hub)"],
         ] as const).map(([key, label]) => (
           <button
@@ -940,182 +2103,285 @@ export function KdsBoard({
           </button>
         ))}
 
-        {typeFilter !== "legacy" && (
-          <>
-            <span style={{ width: 6 }} />
-            {([
-              ["active", "คิวค้าง"],
-              ["new", "ใหม่"],
-              ["acknowledged", "รับทราบแล้ว"],
-              ["done", "เสร็จแล้ว"],
-              ["all", "ทั้งหมด"],
-            ] as const).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                className={`${styles.pill} ${statusFilter === key ? styles.pillActive : ""}`}
-                onClick={() => setStatusFilter(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </>
-        )}
+        <span style={{ width: 6 }} />
+        {([
+          ["active", "คิวค้าง"],
+          ["pending", `🔔 รอยืนยันรับ (${unconfirmedLegacyOrders.length})`],
+          ["scheduled", "🗓️ จองล่วงหน้า"],
+          ["acknowledged", "🔥 กำลังทำ"],
+          ["done", "เสร็จแล้ว"],
+          ["all", "ทั้งหมด"],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            className={`${styles.pill} ${statusFilter === key ? styles.pillActive : ""}`}
+            onClick={() => setStatusFilter(key)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
-      {/* Legacy Google Sheets In-Room Dining Orders */}
-      {showLegacyOrders && pendingLegacyOrders.length > 0 && (
-        <section>
-          <h2 className={styles.sectionHeading}>
-            🍽 ออเดอร์ In-Room Dining จาก Sheets ({pendingLegacyOrders.length})
-          </h2>
-          <div className={styles.grid}>
-            {pendingLegacyOrders.map((order, idx) => {
-              const key = `l:${order.orderId || order.rowIndex || order.room || idx}`;
-              const busy = busyKey === key;
-              const { room, guest } = splitRoom(order.room);
-              const guestDisplay = order.name || guest;
-              const placed = parseLegacyTime(order.timestamp || order.time);
-              const mins = elapsedMinutesFromDate(placed, nowMs);
-              const level = mins != null && mins >= 20 ? "late" : mins != null && mins >= 10 ? "warn" : "ok";
-              const items = legacyDisplayItems(order);
+      {/* แถบที่ 1: คิว Order Hotel (In-Room Dining · คิว H) แยกชัดเจน */}
+      {showHotelLane && (
+        <section className={`${styles.laneSection} ${styles.laneHotel}`}>
+          <div className={styles.laneHeader}>
+            <div className={styles.laneTitleGroup}>
+              <h2 className={styles.laneTitle}>🏨 คิว Order Hotel · In-Room Dining (คิว H)</h2>
+              <span className={styles.laneCount}>{visibleHotelOrders.length}</span>
+            </div>
+            <span style={{ fontSize: 12, color: "#7c817f" }}>แผ่นงาน: Orders</span>
+          </div>
+          {visibleHotelOrders.length === 0 ? (
+            <div className={styles.laneEmpty}>ไม่มีคิว Order Hotel (In-Room Dining) ค้างในขณะนี้</div>
+          ) : (
+            <div className={styles.grid} style={{ marginBottom: 0 }}>
+              {visibleHotelOrders.map((order, idx) => renderLegacyCard(order, idx))}
+            </div>
+          )}
+        </section>
+      )}
 
-              return (
-                <article
-                  key={key}
-                  className={`${styles.card} ${level === "late" ? styles.cardLate : level === "warn" ? styles.cardWarn : ""}`}
-                >
-                  <div className={styles.cardHead}>
-                    <div style={{ minWidth: 0 }}>
-                      <div className={styles.badgeRow}>
-                        <span className={`${styles.badge} ${styles.badgeHotel}`}>In-Room (Sheets)</span>
-                        {order.slip && (
-                          <a
-                            href={order.slip}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={`${styles.badge} ${styles.badgeSlip}`}
-                          >
-                            🧾 ดูสลิป
-                          </a>
-                        )}
-                        {!order.slip && /alipay/i.test(order.payment) && (
-                          <span className={`${styles.badge} ${styles.badgeHotel}`}>Alipay: ชำระที่ห้อง</span>
-                        )}
-                        {!order.slip && /restaurant/i.test(order.payment) && (
-                          <span className={`${styles.badge} ${styles.badgeBooking}`}>💵 ชำระที่ร้าน</span>
-                        )}
-                      </div>
-                      <h3 className={styles.roomBig}>{room}</h3>
-                      <div className={styles.meta}>
-                        <span>สั่งเวลา {order.time || order.timestamp || "-"}</span>
-                        {order.orderId && <span>#{order.orderId}</span>}
-                        {guestDisplay && <span>คุณ {guestDisplay}</span>}
-                      </div>
-                    </div>
-                    {mins != null && (
-                      <span
-                        className={`${styles.timer} ${
-                          level === "late" ? styles.timerLate : level === "warn" ? styles.timerWarn : ""
-                        }`}
-                      >
-                        {mins} นาที
-                      </span>
-                    )}
-                  </div>
+      {/* แถบที่ 2: คิวจองโต๊ะ (Reservation Queue · คิว R) พร้อมสลับมุมมอง การ์ด / ตาราง วัน-สัปดาห์-เดือน */}
+      {showReservationLane && (
+        <section className={`${styles.laneSection} ${styles.laneReservation}`}>
+          <div className={styles.laneHeader}>
+            <div className={styles.laneTitleGroup}>
+              <h2 className={styles.laneTitle}>📅 คิวจองโต๊ะ (คิว R)</h2>
+              <span className={`${styles.laneCount} ${styles.laneCountRes}`}>
+                {reservationViewMode === "table" ? scheduleStats.count : visibleReservationOrders.length}
+              </span>
+            </div>
 
-                  <div className={styles.items}>
-                    {items.length === 0 ? (
-                      <div className={styles.itemRow}>ไม่พบรายการ</div>
-                    ) : (
-                      items.map((item) => {
-                        const parts = splitItemName(item.name);
-                        return (
-                          <div
-                            key={`${key}-${item.index}`}
-                            className={`${styles.itemRow} ${item.cancelled ? styles.itemCancelled : ""}`}
-                          >
-                            <div>
-                              <div className={styles.itemName}>
-                                {parts.main}
-                                {parts.english && <span className={styles.itemEn}>{parts.english}</span>}
-                              </div>
-                              {parts.note && <div className={styles.itemNote}>✎ {parts.note}</div>}
-                              {item.cancelled && item.cancelReason && (
-                                <div className={styles.itemEn}>ยกเลิก · {item.cancelReason}</div>
-                              )}
-                            </div>
-                            <span className={styles.itemSide}>
-                              {canManage && item.cancellable && item.rowIndex && (
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  className={styles.itemCancelBtn}
-                                  onClick={() => {
-                                    if (
-                                      window.confirm(
-                                        `ยืนยันยกเลิกรายการ "${parts.main}" (ห้อง ${room}) หรือไม่?\nหมายเหตุ: ระบบไม่คืนเงินอัตโนมัติ`,
-                                      )
-                                    ) {
-                                      void handleLegacyAction(order, { action: "cancelItem", rowIndex: item.rowIndex! });
-                                    }
-                                  }}
-                                >
-                                  ✕ ยกเลิก
-                                </button>
-                              )}
-                              {item.quantity && <span className={styles.qty}>×{item.quantity}</span>}
-                            </span>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
+            <div className={styles.viewToggleGroup} role="group" aria-label="รูปแบบการแสดงคิวจองโต๊ะ">
+              <button
+                type="button"
+                className={`${styles.viewToggleBtn} ${reservationViewMode === "cards" ? styles.viewToggleBtnActive : ""}`}
+                onClick={() => setReservationViewMode("cards")}
+              >
+                📋 แบบการ์ด
+              </button>
+              <button
+                type="button"
+                className={`${styles.viewToggleBtn} ${reservationViewMode === "table" ? styles.viewToggleBtnActive : ""}`}
+                onClick={() => setReservationViewMode("table")}
+              >
+                🗓️ แบบตาราง (วัน / สัปดาห์ / เดือน)
+              </button>
+            </div>
+          </div>
 
-                  <div className={styles.cardFoot}>
-                    <span className={styles.price}>฿{formatMoney(order.price)}</span>
-                    <div className={styles.btns}>
-                      {canManage && (
+          {reservationViewMode === "cards" ? (
+            visibleReservationOrders.length === 0 ? (
+              <div className={styles.laneEmpty}>ไม่มีคิวจองโต๊ะค้างในหมวดนี้ — กด &quot;🗓️ แบบตาราง&quot; เพื่อดูคิวจองล่วงหน้ารายวัน / สัปดาห์ / เดือน</div>
+            ) : (
+              <div className={styles.grid} style={{ marginBottom: 0 }}>
+                {visibleReservationOrders.map((order, idx) => renderLegacyCard(order, idx))}
+              </div>
+            )
+          ) : (
+            <div className={styles.schedWrap}>
+              {/* Schedule Controls: Day / Week / Month + Date Nav */}
+              <div className={styles.schedToolbar}>
+                <div className={styles.viewToggleGroup} role="group" aria-label="ช่วงเวลาตารางคิวจอง">
+                  {([
+                    ["day", "รายวัน"],
+                    ["week", "รายสัปดาห์"],
+                    ["month", "รายเดือน"],
+                  ] as const).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={`${styles.viewToggleBtn} ${scheduleMode === mode ? styles.viewToggleBtnActive : ""}`}
+                      onClick={() => setScheduleMode(mode)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className={styles.schedNav}>
+                  <button type="button" className={styles.schedBtnSm} onClick={() => shiftSchedulePeriod(-1)}>
+                    ‹ ก่อนหน้า
+                  </button>
+                  <button type="button" className={styles.schedBtnSm} onClick={() => setScheduleAnchorIso(todayIso)}>
+                    วันนี้
+                  </button>
+                  <button type="button" className={styles.schedBtnSm} onClick={() => shiftSchedulePeriod(1)}>
+                    ถัดไป ›
+                  </button>
+                  <input
+                    type="date"
+                    aria-label="เลือกวันที่ดูตารางคิวจอง"
+                    value={scheduleAnchorIso}
+                    onChange={(e) => {
+                      if (e.target.value) setScheduleAnchorIso(e.target.value);
+                    }}
+                    className={styles.select}
+                    style={{ minHeight: 32, fontSize: 12, padding: "0 10px" }}
+                  />
+                  <span className={styles.schedPeriodLabel}>{schedulePeriodTitle}</span>
+                </div>
+              </div>
+
+              {/* Summary KPIs + Include Closed Toggle */}
+              <div className={styles.schedSummaryRow}>
+                <span className={styles.schedChipStat}>📅 {scheduleStats.count} คิว</span>
+                <span className={styles.schedChipStat}>👥 รวม {scheduleStats.guests} ท่าน</span>
+                <span className={styles.schedChipStat}>🪑 {scheduleStats.tables} โต๊ะ</span>
+                {scheduleStats.pending > 0 && (
+                  <span className={styles.schedChipStat} style={{ background: "#fbf0d9", borderColor: "#d8a645", color: "#8a5e12" }}>
+                    🔔 รอยืนยันรับ {scheduleStats.pending} คิว
+                  </span>
+                )}
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, marginLeft: "auto", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={scheduleIncludeClosed}
+                    onChange={(e) => setScheduleIncludeClosed(e.target.checked)}
+                  />
+                  <span>แสดงคิวที่เสร็จสิ้น / ยกเลิกแล้ว</span>
+                </label>
+              </div>
+
+              {/* Weekly 7-Day Grid */}
+              {scheduleMode === "week" && (
+                <div className={styles.weekGrid}>
+                  {weekDates.map((iso, i) => {
+                    const dayOrders = scheduleReservationsByDate.get(iso) ?? [];
+                    const dayGuests = dayOrders.reduce((sum, o) => sum + (extractBookingDisplayFields(o).guests ?? 0), 0);
+                    const isToday = iso === todayIso;
+                    return (
+                      <div key={iso} className={`${styles.weekCol} ${isToday ? styles.weekColToday : ""}`}>
                         <button
                           type="button"
-                          disabled={busy}
-                          className={`${styles.btn} ${styles.btnCancel}`}
+                          className={styles.weekColHead}
+                          title="คลิกเพื่อดูตารางรายวัน"
                           onClick={() => {
-                            if (window.confirm(`ยืนยันยกเลิกออเดอร์ห้อง ${room} ทั้งออเดอร์หรือไม่?`)) {
-                              void handleLegacyAction(order, {
-                                action: "updateStatus",
-                                status: "Cancelled",
-                                reason: order.cancelReasonOptions[0] || "ลูกค้าไม่เอาแล้ว",
-                              });
-                            }
+                            setScheduleAnchorIso(iso);
+                            setScheduleMode("day");
                           }}
                         >
-                          ยกเลิก
+                          <div>
+                            <span className={styles.weekDayName}>{THAI_WEEKDAYS_MON[i]} {isToday ? "· วันนี้" : ""}</span>
+                            <span className={styles.weekDayNum}>{Number(iso.slice(8, 10))}</span>
+                          </div>
+                          {dayOrders.length > 0 && (
+                            <span className={styles.monthCellCount}>{dayOrders.length} คิว · {dayGuests} ท่าน</span>
+                          )}
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className={`${styles.btn} ${styles.btnPrint}`}
-                        onClick={() => triggerManualPrint({ kind: "legacy", order })}
-                      >
-                        🖨 พิมพ์ Bar
-                      </button>
-                      {canTransition && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          className={`${styles.btn} ${styles.btnPrimary}`}
-                          onClick={() => void handleLegacyAction(order, { action: "updateStatus", status: "Completed" })}
-                        >
-                          {busy ? "กำลังบันทึก…" : "✓ เสิร์ฟแล้ว"}
-                        </button>
-                      )}
-                    </div>
+                        {dayOrders.length === 0 ? (
+                          <div style={{ fontSize: 11, color: "#a39f95", padding: "6px 2px" }}>ว่าง</div>
+                        ) : (
+                          dayOrders.map((ord) => {
+                            const f = extractBookingDisplayFields(ord);
+                            const isPend = ord.status.trim().toLowerCase() === "pending";
+                            return (
+                              <button
+                                key={`wk-${legacyOrderKey(ord)}`}
+                                type="button"
+                                className={`${styles.weekChip} ${isPend ? styles.weekChipPending : ""}`}
+                                onClick={() => {
+                                  if (isPend) openIncomingForOrder(ord);
+                                  else triggerManualPrint({ kind: "legacy", order: ord });
+                                }}
+                                title={isPend ? "คลิกเพื่อยืนยันรับคิว" : "คลิกเพื่อพิมพ์ใบคิว Bar Station"}
+                              >
+                                <strong>
+                                  {ord.queueNo ? `${ord.queueNo} · ` : ""}
+                                  {extractReservationSlot(ord).slice(0, 5)}
+                                </strong>
+                                <span>
+                                  {f.guestName} ({f.guests || "-"} ท่าน)
+                                </span>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Monthly Calendar Grid */}
+              {scheduleMode === "month" && (
+                <>
+                  <div className={styles.monthGridHead}>
+                    {THAI_WEEKDAYS_MON.map((d) => (
+                      <div key={d}>{d}</div>
+                    ))}
                   </div>
-                </article>
-              );
-            })}
+                  <div className={styles.monthGrid}>
+                    {monthGrid.cells.map((cell) => {
+                      const dayOrders = scheduleReservationsByDate.get(cell.iso) ?? [];
+                      const dayGuests = dayOrders.reduce((sum, o) => sum + (extractBookingDisplayFields(o).guests ?? 0), 0);
+                      const hasPending = dayOrders.some((o) => o.status.trim().toLowerCase() === "pending");
+                      return (
+                        <button
+                          key={cell.iso}
+                          type="button"
+                          className={`${styles.monthCell} ${!cell.inMonth ? styles.monthCellMuted : ""} ${
+                            cell.iso === todayIso ? styles.monthCellToday : ""
+                          } ${cell.iso === scheduleAnchorIso ? styles.monthCellSelected : ""}`}
+                          onClick={() => {
+                            setScheduleAnchorIso(cell.iso);
+                            setScheduleMode("day");
+                          }}
+                        >
+                          <div className={styles.monthCellTop}>
+                            <strong style={{ fontSize: 13 }}>{cell.day}</strong>
+                            {dayOrders.length > 0 && (
+                              <span
+                                className={styles.monthCellCount}
+                                style={hasPending ? { background: "#b5523b" } : undefined}
+                              >
+                                {dayOrders.length} ({dayGuests}ท.)
+                              </span>
+                            )}
+                          </div>
+                          {dayOrders.slice(0, 2).map((ord) => (
+                            <div key={`mc-${legacyOrderKey(ord)}`} className={styles.monthCellPreview}>
+                              {extractReservationSlot(ord).slice(0, 5)} {extractBookingDisplayFields(ord).guestName}
+                            </div>
+                          ))}
+                          {dayOrders.length > 2 && (
+                            <div className={styles.monthCellPreview} style={{ color: "#8a5e12", fontWeight: 600 }}>
+                              +{dayOrders.length - 2} คิว
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+
+              {/* Chronological Reservation Table (shown for Day, Week, and Month) */}
+              {renderReservationTableRows(scheduledTableOrders)}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* แถบที่ 3: ออเดอร์คุกกี้ (คิว C) และช่องทางแผ่นงานอื่นๆ ในอนาคต */}
+      {showOtherLane && (
+        <section className={`${styles.laneSection} ${styles.laneCookie}`}>
+          <div className={styles.laneHeader}>
+            <div className={styles.laneTitleGroup}>
+              <h2 className={styles.laneTitle}>🍪 ออเดอร์คุกกี้ (คิว C) &amp; ช่องทางอื่นๆ</h2>
+              <span className={`${styles.laneCount} ${styles.laneCountCookie}`}>{visibleOtherChannelOrders.length}</span>
+            </div>
+            <span style={{ fontSize: 12, color: "#7c817f" }}>แผ่นงาน: Cookie Orders / อื่นๆ</span>
           </div>
+          {visibleOtherChannelOrders.length === 0 ? (
+            <div className={styles.laneEmpty}>ไม่มีออเดอร์คุกกี้ค้างในขณะนี้</div>
+          ) : (
+            <div className={styles.grid} style={{ marginBottom: 0 }}>
+              {visibleOtherChannelOrders.map((order, idx) => renderLegacyCard(order, idx))}
+            </div>
+          )}
         </section>
       )}
 
@@ -1246,7 +2512,7 @@ export function KdsBoard({
       )}
 
       {/* Empty state matching screenshot */}
-      {visibleUnifiedEvents.length === 0 && (!showLegacyOrders || pendingLegacyOrders.length === 0) && (
+      {visibleUnifiedEvents.length === 0 && !showLegacyOrders && (
         <div className={styles.empty}>
           <p style={{ margin: "0 0 8px", fontSize: 13, letterSpacing: "0.24em", color: "#96722a" }}>
             {currentBranchName.toUpperCase()}
@@ -1266,6 +2532,418 @@ export function KdsBoard({
           </button>
         </div>
       )}
+
+      {/* Confirmation Modal (หน้าต่างยืนยันรับคิว) */}
+      {activeIncomingOrder && (() => {
+        const ord = activeIncomingOrder;
+        const isRes = ord.source === "RESERVATION";
+        const fields = isRes ? extractBookingDisplayFields(ord) : null;
+        const { room, guest } = splitRoom(ord.room);
+        const placed = parseLegacyTime(ord.createdAt || ord.timestamp || ord.time);
+        const mins = elapsedMinutesFromDate(placed, nowMs);
+        const previewUrl = driveSlipPreviewUrl(ord.slip);
+        const modalItems = isRes
+          ? legacyDisplayItems(ord).filter((it) => !isReservationSummaryItemName(it.name))
+          : legacyDisplayItems(ord);
+
+        return (
+          <div className={styles.modalBackdrop}>
+            <div className={`${styles.modalCard} ${alarmActive ? styles.cardAlarm : ""}`}>
+              {alarmActive && (
+                <div className={styles.incAlarmStrip}>
+                  <span>🚨 แจ้งเตือนฉุกเฉิน! มีรายการรอยืนยันเกิน 5 นาที</span>
+                  <span>เหลือ {alarmLeftSec}s</span>
+                </div>
+              )}
+              <div className={styles.modalHead}>
+                <div>
+                  <div className={styles.badgeRow}>
+                    <span
+                      className={`${styles.badge} ${
+                        isRes
+                          ? styles.badgeBooking
+                          : ord.source === "COOKIE"
+                            ? styles.badgeCookie
+                            : ord.source === "HOTEL"
+                              ? styles.badgeHotel
+                              : styles.badgeStatus
+                      }`}
+                    >
+                      {isRes
+                        ? "📅 จองคิว / จองโต๊ะ · รัชโยธิน"
+                        : ord.source === "COOKIE"
+                          ? "🍪 ออเดอร์คุกกี้ (Cookie Orders)"
+                          : ord.source === "HOTEL"
+                            ? "🏨 ออเดอร์โรงแรม (In-Room)"
+                            : `📦 ${ord.sheetName || ord.source}`}
+                    </span>
+                    {mins != null && (
+                      <span
+                        className={`${styles.timer} ${
+                          mins >= UNCONFIRMED_ALARM_MINUTES ? styles.timerLate : mins >= 10 ? styles.timerWarn : ""
+                        }`}
+                      >
+                        รอ {mins} นาที
+                      </span>
+                    )}
+                  </div>
+                  <h2 className={styles.modalTitle} style={{ marginTop: 6 }}>
+                    {isRes
+                      ? `ยืนยันรับคิวจอง ${ord.bookingMeta?.bookingCode || room}`
+                      : `ยืนยันรับคิวออเดอร์ห้อง ${room}`}
+                  </h2>
+                  <p className={styles.modalSub}>
+                    เวลาส่งคำสั่ง {ord.time || ord.timestamp || "-"}
+                    {ord.orderId ? ` · #${ord.orderId}` : ""}
+                  </p>
+                  {unconfirmedLegacyOrders.length > 1 && (
+                    <div className={styles.incNav}>
+                      <button type="button" className={styles.incNavBtn} onClick={() => stepIncoming(-1)}>
+                        ‹ ก่อนหน้า
+                      </button>
+                      <span style={{ fontSize: 12, color: "#7c817f", fontWeight: 600 }}>
+                        รอยืนยัน {incomingIndex + 1} / {unconfirmedLegacyOrders.length}
+                      </span>
+                      <button type="button" className={styles.incNavBtn} onClick={() => stepIncoming(1)}>
+                        ถัดไป ›
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <button type="button" className={styles.toolBtn} onClick={minimizeIncoming} title="พับหน้าต่างไว้ก่อน">
+                  ✕
+                </button>
+              </div>
+
+              <div className={styles.modalBody}>
+                {incomingError && <div className={styles.alert} style={{ marginBottom: 0 }}>⚠️ {incomingError}</div>}
+
+                {isRes && fields ? (
+                  <div className={styles.incInfoGrid}>
+                    <div className={styles.incInfoCell}>
+                      <span className={styles.incInfoLabel}>1. ชื่อผู้จอง</span>
+                      <strong>{fields.guestName}</strong>
+                    </div>
+                    <div className={styles.incInfoCell}>
+                      <span className={styles.incInfoLabel}>2. เบอร์โทรศัพท์</span>
+                      <strong>{fields.phone}</strong>
+                    </div>
+                    <div className={styles.incInfoCell}>
+                      <span className={styles.incInfoLabel}>3. วันที่ และ เวลาจอง</span>
+                      <strong>{fields.dateTime}</strong>
+                    </div>
+                    <div className={styles.incInfoCell}>
+                      <span className={styles.incInfoLabel}>4. การสั่งอาหารล่วงหน้า</span>
+                      <strong>{fields.preorderLabel}</strong>
+                    </div>
+                    {fields.guests && (
+                      <div className={styles.incInfoCell}>
+                        <span className={styles.incInfoLabel}>จำนวนผู้เข้าใช้บริการ</span>
+                        <strong>
+                          {fields.guests} ท่าน ({fields.tables || 1} โต๊ะ{fields.zone ? ` · ${fields.zone}` : ""})
+                        </strong>
+                      </div>
+                    )}
+                    <div className={styles.incInfoCell}>
+                      <span className={styles.incInfoLabel}>มัดจำ / ขั้นต่ำ</span>
+                      <strong>
+                        {fields.hasPreorder
+                          ? `มัดจำ ฿${formatMoney(fields.depositAmount)}${fields.reference ? ` (${fields.reference})` : ""}`
+                          : `ชำระที่ร้าน (ขั้นต่ำ ฿${formatMoney(fields.minSpend)})`}
+                      </strong>
+                    </div>
+                    {fields.special && (
+                      <div className={styles.incInfoCell} style={{ gridColumn: "1 / -1" }}>
+                        <span className={styles.incInfoLabel}>ความต้องการพิเศษ</span>
+                        <strong>{fields.special}</strong>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className={styles.incInfoGrid}>
+                    <div className={styles.incInfoCell}>
+                      <span className={styles.incInfoLabel}>ห้องพัก</span>
+                      <strong>{room}</strong>
+                    </div>
+                    <div className={styles.incInfoCell}>
+                      <span className={styles.incInfoLabel}>ชื่อผู้เข้าพัก</span>
+                      <strong>{ord.name || guest || "-"}</strong>
+                    </div>
+                    {ord.phone && (
+                      <div className={styles.incInfoCell}>
+                        <span className={styles.incInfoLabel}>เบอร์โทร</span>
+                        <strong>{ord.phone}</strong>
+                      </div>
+                    )}
+                    <div className={styles.incInfoCell}>
+                      <span className={styles.incInfoLabel}>ช่องทางชำระเงิน</span>
+                      <strong>{ord.payment || "-"}</strong>
+                    </div>
+                  </div>
+                )}
+
+                {ord.slip && (
+                  <div className={styles.incSlipBox}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                      <strong style={{ fontSize: 13 }}>🧾 สลิปการโอนเงินที่แนบมา</strong>
+                      <a
+                        href={ord.slip}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`${styles.badge} ${styles.badgeSlip}`}
+                      >
+                        เปิดดูสลิปเต็มจอ ↗
+                      </a>
+                    </div>
+                    {previewUrl && (
+                      <iframe className={styles.incSlipFrame} src={previewUrl} title="พรีวิวสลิปโอนเงิน" loading="lazy" />
+                    )}
+                  </div>
+                )}
+
+                <div className={styles.incItemsBox}>
+                  {modalItems.length === 0 ? (
+                    <div className={styles.itemRow} style={{ fontSize: 13, color: "#7c817f" }}>
+                      {isRes ? "จองโต๊ะอย่างเดียว — ไม่มีรายการอาหารล่วงหน้า" : "ไม่พบรายการ"}
+                    </div>
+                  ) : (
+                    modalItems.map((it) => {
+                      const p = splitItemName(it.name);
+                      return (
+                        <div key={it.index} className={styles.itemRow}>
+                          <div>
+                            <div className={styles.itemName}>
+                              {p.main}
+                              {p.english && <span className={styles.itemEn}>{p.english}</span>}
+                            </div>
+                            {p.note && <div className={styles.itemNote}>✎ {p.note}</div>}
+                          </div>
+                          {it.quantity && <span className={styles.qty}>×{it.quantity}</span>}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                  <span style={{ fontSize: 13, color: "#7c817f" }}>
+                    {isRes && fields && !fields.hasPreorder
+                      ? `ยอดขั้นต่ำที่ร้าน ฿${formatMoney(fields.minSpend)}`
+                      : "ยอดรวมออเดอร์"}
+                  </span>
+                  <span className={styles.price}>฿{formatMoney(ord.price)}</span>
+                </div>
+
+                {isRes ? (
+                  <div className={styles.incOpts}>
+                    <div className={styles.incModeRow}>
+                      <label className={styles.incModeOpt}>
+                        <input
+                          type="radio"
+                          name="crm-inc-mode"
+                          checked={incomingTargetMode === "Preparing"}
+                          onChange={() => setIncomingTargetMode("Preparing")}
+                        />
+                        <span>🔥 ลงคิวครัวทำทันที (คิว R)</span>
+                      </label>
+                      <label className={styles.incModeOpt}>
+                        <input
+                          type="radio"
+                          name="crm-inc-mode"
+                          checked={incomingTargetMode === "Scheduled"}
+                          onChange={() => setIncomingTargetMode("Scheduled")}
+                        />
+                        <span>🗓️ ลงคิวจองล่วงหน้า รอเวลานัด (คิว R)</span>
+                      </label>
+                    </div>
+                    <div className={styles.fieldGroup}>
+                      <label className={styles.fieldLabel}>ระบุเลขโต๊ะ (ไม่บังคับ)</label>
+                      <input
+                        type="text"
+                        maxLength={20}
+                        className={styles.fieldInput}
+                        placeholder="เช่น T05"
+                        value={incomingTable}
+                        onChange={(e) => setIncomingTable(e.target.value)}
+                      />
+                    </div>
+                    <div className={styles.fieldGroup}>
+                      <label className={styles.fieldLabel}>หมายเหตุถึงครัว (ไม่บังคับ)</label>
+                      <input
+                        type="text"
+                        maxLength={120}
+                        className={styles.fieldInput}
+                        placeholder="เช่น เตรียมอาหารก่อนถึงเวลา 15 นาที"
+                        value={incomingNote}
+                        onChange={(e) => setIncomingNote(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className={styles.fieldGroup}>
+                    <label className={styles.fieldLabel}>หมายเหตุถึงครัว (ไม่บังคับ)</label>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      className={styles.fieldInput}
+                      placeholder="บันทึกเพิ่มเติมก่อนลงคิว H"
+                      value={incomingNote}
+                      onChange={(e) => setIncomingNote(e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className={styles.incFoot}>
+                <button
+                  type="button"
+                  disabled={incomingBusy}
+                  className={styles.btnCancelTiny}
+                  title="ยกเลิก (ต้องระบุสาเหตุและรหัสหัวหน้างาน)"
+                  onClick={cancelIncoming}
+                >
+                  ยกเลิก
+                </button>
+                <div className={styles.incFootRight}>
+                  <button type="button" className={`${styles.btn} ${styles.btnPrint}`} onClick={minimizeIncoming}>
+                    พับไว้ก่อน
+                  </button>
+                  {canTransition && (
+                    <button
+                      type="button"
+                      disabled={incomingBusy}
+                      className={styles.btnAcceptHero}
+                      onClick={acceptIncoming}
+                    >
+                      {incomingBusy
+                        ? "กำลังยืนยันรับคิว…"
+                        : `✓ ยืนยันรับคิว (คิว ${
+                            isRes ? "R" : ord.source === "COOKIE" ? "C" : ord.source === "HOTEL" ? "H" : ord.source.slice(0, 1)
+                          })`}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Supervisor Cancel Modal (ยกเลิกโดยหัวหน้างานรับทราบ) */}
+      {supCancelOrder && (
+        <div className={styles.modalBackdrop} onClick={closeSupervisorCancel}>
+          <div className={styles.modalCard} style={{ maxWidth: 500 }} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.modalHead}>
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "#b5523b", letterSpacing: "0.06em" }}>
+                  ต้องได้รับอนุมัติจากหัวหน้างาน
+                </div>
+                <h2 className={styles.modalTitle}>ยกเลิกออเดอร์ / การจองคิว</h2>
+              </div>
+              <button type="button" className={styles.toolBtn} onClick={closeSupervisorCancel}>
+                ✕
+              </button>
+            </div>
+
+            <div className={styles.modalBody}>
+              <div className={styles.supSummary}>
+                <div>
+                  <strong>{supCancelOrder.source === "RESERVATION" ? "📅 จองโต๊ะ / คิว" : "🏨 ออเดอร์โรงแรม"}</strong> ·{" "}
+                  {supCancelOrder.room || "-"}
+                  {supCancelOrder.queueNo ? ` · คิว ${supCancelOrder.queueNo}` : ""}
+                </div>
+                {supCancelOrder.orderId && (
+                  <div>
+                    รหัส: <strong>{supCancelOrder.orderId}</strong>
+                    {supCancelOrder.name ? ` · ${supCancelOrder.name}` : ""}
+                  </div>
+                )}
+              </div>
+
+              {supError && <div className={styles.alert} style={{ marginBottom: 0 }}>⚠️ {supError}</div>}
+
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel}>สาเหตุการยกเลิก *</label>
+                <select
+                  className={styles.fieldInput}
+                  value={supReason}
+                  onChange={(e) => setSupReason(e.target.value)}
+                >
+                  <option value="">-- เลือกสาเหตุการยกเลิก --</option>
+                  {supervisorReasons.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel}>รายละเอียดเพิ่มเติม (จำเป็นเมื่อเลือก &quot;อื่นๆ&quot;)</label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  className={styles.fieldInput}
+                  placeholder="ระบุรายละเอียดสาเหตุเพิ่มเติม…"
+                  value={supReasonDetail}
+                  onChange={(e) => setSupReasonDetail(e.target.value)}
+                />
+              </div>
+
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel}>ชื่อหัวหน้างานที่รับทราบ *</label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  className={styles.fieldInput}
+                  placeholder="เช่น ผจก.แนน / หัวหน้ากะ"
+                  value={supName}
+                  onChange={(e) => setSupName(e.target.value)}
+                />
+              </div>
+
+              <label className={styles.supAck}>
+                <input
+                  type="checkbox"
+                  checked={supAck}
+                  onChange={(e) => setSupAck(e.target.checked)}
+                  style={{ marginTop: 2 }}
+                />
+                <span>หัวหน้างานรับทราบเหตุผลและอนุมัติการยกเลิกรายการนี้แล้ว</span>
+              </label>
+
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel}>รหัสหัวหน้างาน (กรอกใหม่ทุกครั้ง) *</label>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  className={styles.fieldInput}
+                  placeholder="กรอกรหัสหัวหน้างาน"
+                  value={supCode}
+                  onChange={(e) => setSupCode(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className={styles.modalFoot}>
+              <button type="button" className={`${styles.btn} ${styles.btnPrint}`} onClick={closeSupervisorCancel}>
+                กลับ
+              </button>
+              <button
+                type="button"
+                disabled={supBusy}
+                className={`${styles.btn} ${styles.btnCancel}`}
+                style={{ background: "#b5523b", color: "#fff", borderColor: "#b5523b" }}
+                onClick={() => void submitSupervisorCancel()}
+              >
+                {supBusy ? "กำลังตรวจสอบรหัสหัวหน้างาน…" : "ยืนยันยกเลิก (หัวหน้างาน)"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toastMessage && <div className={styles.toast}>{toastMessage}</div>}
 
       {/* Daily Sales Closing Modal */}
       {dailyOpen && (
@@ -1681,26 +3359,86 @@ export function KdsBoard({
             </>
           )}
 
-          {printJob.kind === "legacy" && (
-            <>
-              <h3 style={{ margin: "0 0 6px", textAlign: "center" }}>BAR ORDER COPY</h3>
-              <div>ห้อง/โต๊ะ: <strong>{printJob.order.room || "ไม่ระบุ"}</strong></div>
-              {printJob.order.orderId && <div>ออเดอร์: <strong>{printJob.order.orderId}</strong></div>}
-              <div>เวลา: {printJob.order.timestamp || printJob.order.time || "-"}</div>
-              {printJob.order.name && <div>ชื่อ: {printJob.order.name}</div>}
-              <hr />
-              {legacyDisplayItems(printJob.order)
-                .filter((it) => !it.cancelled)
-                .map((it, idx) => (
+          {printJob.kind === "legacy" && (() => {
+            const ord = printJob.order;
+            const isRes = ord.source === "RESERVATION";
+            const fields = isRes ? extractBookingDisplayFields(ord) : null;
+            const printItems = legacyDisplayItems(ord).filter(
+              (it) => !it.cancelled && (!isRes || !isReservationSummaryItemName(it.name)),
+            );
+            if (isRes && fields) {
+              return (
+                <>
+                  <h3 style={{ margin: "0 0 4px", textAlign: "center" }}>ใบคิวจองโต๊ะ (BAR STATION)</h3>
+                  {ord.queueNo && (
+                    <div style={{ textAlign: "center", fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
+                      QUEUE {ord.queueNo}
+                    </div>
+                  )}
+                  <div>
+                    รหัสจอง: <strong>{ord.room || ord.orderId || "-"}</strong>
+                    {fields.assignedTable ? ` · โต๊ะ ${fields.assignedTable}` : ""}
+                  </div>
+                  <div>
+                    1. ชื่อ: <strong>{fields.guestName}</strong>
+                  </div>
+                  <div>
+                    2. เบอร์โทร: <strong>{fields.phone}</strong>
+                  </div>
+                  <div>
+                    3. วันที่/เวลา: <strong>{fields.dateTime}</strong>
+                  </div>
+                  <div>
+                    4. การสั่งล่วงหน้า: <strong>{fields.preorderLabel}</strong>
+                  </div>
+                  {fields.guests && (
+                    <div>
+                      จำนวน: {fields.guests} ท่าน ({fields.tables || 1} โต๊ะ{fields.zone ? ` · ${fields.zone}` : ""})
+                    </div>
+                  )}
+                  {fields.special && <div>พิเศษ: {fields.special}</div>}
+                  <hr />
+                  {printItems.length === 0 ? (
+                    <div style={{ fontSize: 12 }}>จองโต๊ะอย่างเดียว (ไม่มีรายการอาหารล่วงหน้า)</div>
+                  ) : (
+                    printItems.map((it, idx) => (
+                      <div key={idx} style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+                        <span>{it.name}</span>
+                        {it.quantity && <strong>×{it.quantity}</strong>}
+                      </div>
+                    ))
+                  )}
+                  <hr />
+                  <div style={{ textAlign: "center", fontSize: 11 }}>ใบคิวออกที่ Bar Station</div>
+                </>
+              );
+            }
+            return (
+              <>
+                <h3 style={{ margin: "0 0 6px", textAlign: "center" }}>
+                  BAR ORDER COPY{ord.queueNo ? ` · ${ord.queueNo}` : ""}
+                </h3>
+                {ord.queueNo && (
+                  <div>
+                    คิว: <strong>{ord.queueNo} (โรงแรม)</strong>
+                  </div>
+                )}
+                <div>ห้อง/โต๊ะ: <strong>{ord.room || "ไม่ระบุ"}</strong></div>
+                {ord.orderId && <div>ออเดอร์: <strong>{ord.orderId}</strong></div>}
+                <div>เวลา: {ord.timestamp || ord.time || "-"}</div>
+                {ord.name && <div>ชื่อ: {ord.name}</div>}
+                <hr />
+                {printItems.map((it, idx) => (
                   <div key={idx} style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
                     <span>{it.name}</span>
                     {it.quantity && <strong>×{it.quantity}</strong>}
                   </div>
                 ))}
-              <hr />
-              <div style={{ textAlign: "center", fontSize: 11 }}>สำเนาสำหรับ Bar</div>
-            </>
-          )}
+                <hr />
+                <div style={{ textAlign: "center", fontSize: 11 }}>สำเนาสำหรับ Bar</div>
+              </>
+            );
+          })()}
 
           {printJob.kind === "daily" && (
             <>
