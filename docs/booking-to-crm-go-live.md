@@ -34,7 +34,7 @@ Ratchayothin เข้าหน้า /kds ผ่าน KDS Sheets อยู่�
 | 1 | สร้างคีย์ 2 ค่า (ดูข้อ 2) | คุณ | — |
 | 2 | Vercel → `mana-smart-crm-dev` → Env: เพิ่ม `INTEGRATION_API_KEY_RATCHAYOTHIN`, `INTEGRATION_API_KEY_GARDEN` (Sensitive) | คุณ | — |
 | 3 | Deploy `claude/project-thread-uso2yw` เป็น Production ของโปรเจกต์ Dev | คุณ อนุมัติ / ให้ Claude ทำ | `mana-smart-crm-dev.vercel.app/kds` เปิดได้ |
-| 4 | Apps Script: เก็บสำเนา `WebApp.gs` ตัวที่ใช้อยู่ไว้ก่อน แล้ววาง `BookingEmitter.gs` + `WebApp.gs` จาก mana-booking | คุณ | บันทึกได้ ไม่มี error |
+| 4 | Apps Script: เก็บสำเนา `WebApp.gs` ตัวที่ใช้อยู่ไว้ก่อน แล้ววาง `BookingEmitter.gs` + `WebApp.gs` จาก mana-booking จากนั้นรัน `webMigrateGardenUpcoming()` หนึ่งครั้ง, Deploy เวอร์ชันใหม่ และปิด Google Form เดิมของ Garden | คุณ | การจอง Garden ที่ยังไม่ถึงวันอยู่ในแท็บ `Master Database` รวม |
 | 5 | Script Properties: `HUB_BASE_URL=https://mana-smart-crm-dev.vercel.app`, `HUB_INTEGRATION_KEY_RATCHAYOTHIN`, `HUB_INTEGRATION_KEY_GARDEN` (ยังไม่ตั้ง `HUB_EMITTER_ENABLED`) | คุณ | — |
 | 6 | รัน `crmSetupCheck()` | คุณ | ทั้ง 2 route ขึ้น `HTTP 400 (OK: route is live)` |
 | 7 | รัน `crmBackfillPreview()` | คุณ | Log แสดงรายการจองที่จะส่ง (เฉพาะการจองตั้งแต่วันนี้ไป) |
