@@ -1140,7 +1140,7 @@ export function KdsBoard({
               return (
                 <article key={event.id} className={`${styles.card} ${levelClass}`}>
                   <div className={styles.cardHead}>
-                    <div>
+                    <div style={{ minWidth: 0 }}>
                       <div className={styles.badgeRow}>
                         <span className={`${styles.badge} ${typeBadgeClass}`}>{EVENT_TYPE_LABEL[event.eventType]}</span>
                         <span className={`${styles.badge} ${styles.badgeStatus}`}>{STATUS_LABEL[event.status]}</span>
