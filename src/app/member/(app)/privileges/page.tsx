@@ -7,6 +7,8 @@ import { getMemberOverview } from "@/lib/member-data";
 import { bangkokToday } from "@/lib/membership";
 import { couponBlocker } from "@/lib/campaigns";
 import { formatBaht, formatDate } from "@/lib/format";
+import { isPointsTestPhase } from "@/lib/points-campaign";
+import { PointsCampaignBanner } from "@/components/points-campaign-banner";
 
 const TIER_CARD: Record<string, string> = {
   LAVENDER: "bg-gradient-to-br from-white to-[#e7e7e4] text-emerald",
@@ -36,6 +38,7 @@ export default async function PrivilegesPage() {
       .orderBy(desc(coupons.createdAt))
   ).filter((c) => !couponBlocker(c, today));
   const pts = d.stats.points;
+  const testingPoints = isPointsTestPhase();
 
   return (
     <main className="px-5 pt-6">
@@ -44,11 +47,13 @@ export default async function PrivilegesPage() {
 
       <div className="mt-4 flex items-center justify-between rounded-2xl bg-emerald px-5 py-4 text-ivory">
         <div>
-          <p className="text-[11px] text-champagne">แต้มของคุณ</p>
+          <p className="text-[11px] text-champagne">{testingPoints ? "แต้มของคุณ (ช่วงทดสอบ)" : "แต้มของคุณ"}</p>
           <p className="font-display text-3xl leading-none">{pts.toLocaleString()}</p>
         </div>
         <p className="max-w-[55%] text-right text-[11px] text-ivory/75">ทุกการใช้จ่าย 25 บาท สะสมได้ 1 คะแนน</p>
       </div>
+
+      <PointsCampaignBanner variant="member" className="mt-4" />
 
       {myCoupons.length > 0 && (
         <section className="mt-6">

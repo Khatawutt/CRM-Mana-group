@@ -4,6 +4,8 @@ import { db } from "@/db";
 import { branches, customers, pointAdjustmentRequests, users } from "@/db/schema";
 import { requirePagePermission } from "@/lib/session";
 import { formatDateTime, fullName } from "@/lib/format";
+import { ensureLaunchPointsReset } from "@/lib/points-reset";
+import { PointsCampaignBanner } from "@/components/points-campaign-banner";
 import { ReviewRequestForm } from "./review-form";
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
@@ -14,6 +16,7 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 
 export default async function PointApprovalsPage() {
   await requirePagePermission("points.adjust");
+  await ensureLaunchPointsReset();
   const allUsers = await db.select({ id: users.id, name: users.name }).from(users);
   const allBranches = await db.select({ id: branches.id, name: branches.name }).from(branches);
   const uName = (id: number | null) => allUsers.find((u) => u.id === id)?.name ?? "—";
@@ -48,6 +51,8 @@ export default async function PointApprovalsPage() {
         </div>
         <Link href="/membership" className="btn-ghost">← กลับหน้า Membership</Link>
       </header>
+
+      <PointsCampaignBanner variant="staff" />
 
       <section className="card overflow-x-auto p-0">
         <h2 className="px-5 pt-5 pb-2 font-semibold">รออนุมัติ ({pending.length})</h2>

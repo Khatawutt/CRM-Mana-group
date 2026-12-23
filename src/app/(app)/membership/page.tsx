@@ -4,9 +4,12 @@ import { db } from "@/db";
 import { memberships, membershipTiers, pointAdjustmentRequests, rewards } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { can } from "@/lib/permissions";
-import { formatBaht, formatDate, formatNumber } from "@/lib/format";
+import { formatBaht, formatDate, formatDateTime, formatNumber } from "@/lib/format";
+import { daysUntilCampaignLaunch, POINTS_CAMPAIGN_START_THAI_FULL } from "@/lib/points-campaign";
+import { getPointsCampaignStatus } from "@/lib/points-reset";
 import { TierForm } from "./tier-form";
 import { CreateRewardForm, RewardEditForm } from "./reward-form";
+import { CampaignResetPanel } from "./campaign-reset-panel";
 
 const CARD: Record<string, string> = {
   LAVENDER: "bg-white",
@@ -16,6 +19,7 @@ const CARD: Record<string, string> = {
 
 export default async function MembershipPage() {
   const user = await requireUser();
+  const campaignStatus = await getPointsCampaignStatus();
   const tiers = await db
     .select({ tier: membershipTiers, members: sql<number>`count(${memberships.id})` })
     .from(membershipTiers)
@@ -52,6 +56,25 @@ export default async function MembershipPage() {
           {can(user.role, "tier.review") && <Link href="/membership/review" className="btn-primary">ทบทวนระดับสมาชิก</Link>}
         </div>
       </header>
+
+      <CampaignResetPanel
+        isTesting={campaignStatus.isTesting}
+        daysRemaining={daysUntilCampaignLaunch()}
+        launchDateFull={POINTS_CAMPAIGN_START_THAI_FULL}
+        launchResetCompleted={campaignStatus.launchResetCompleted}
+        preview={campaignStatus.preview}
+        history={campaignStatus.history.map((h) => ({
+          campaignKey: h.campaignKey,
+          triggerSource: h.triggerSource,
+          resetMembersCount: h.resetMembersCount,
+          totalPointsCleared: h.totalPointsCleared,
+          rejectedRequestsCount: h.rejectedRequestsCount,
+          triggeredByName: h.triggeredByName,
+          executedAtLabel: formatDateTime(h.executedAt),
+          note: h.note,
+        }))}
+        canManage={editable}
+      />
 
       <div className="grid gap-4 md:grid-cols-3">
         {tiers.map(({ tier: t, members }) => (
@@ -126,6 +149,7 @@ export default async function MembershipPage() {
           <li>การปรับแต้มโดยตรงทำได้เฉพาะ BOM ส่วน Supervisor สามารถส่งคำขอให้ BOM อนุมัติได้ พร้อมบันทึก Audit Log ทุกครั้ง</li>
           <li>ระดับสมาชิกอัปเกรดอัตโนมัติเมื่อยอดภายใน 2 ปีถึงเกณฑ์ การลดระดับทำผ่านหน้า &ldquo;ทบทวนระดับสมาชิก&rdquo; และต้องให้ BOM อนุมัติ</li>
           <li>บิลเดียวกันในสาขาเดียวกันบันทึกซ้ำไม่ได้ (กันยอดและแต้มซ้ำ)</li>
+          <li>แคมเปญจริง MANA CRM เริ่มวันที่ 1 ม.ค. 2570 เวลา 00:00 น. ระบบจะรีเซ็ตแต้มช่วงทดสอบเป็น 0 ทั้งหมดผ่านรายการปรับยอดใน Ledger อัตโนมัติ (คงบัญชีและระดับสมาชิกไว้)</li>
         </ul>
       </section>
     </div>

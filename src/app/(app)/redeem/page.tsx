@@ -10,6 +10,7 @@ import { bangkokToday } from "@/lib/membership";
 import { couponBlocker } from "@/lib/campaigns";
 import { formatDateTime, fullName, maskPhone } from "@/lib/format";
 import { TierChip } from "@/components/chips";
+import { PointsCampaignBanner } from "@/components/points-campaign-banner";
 import { RedeemCouponForm, RedeemForm, ReverseForm } from "./forms";
 import { QrCameraScanner } from "./qr-scanner";
 
@@ -66,6 +67,8 @@ export default async function RedeemPage({ searchParams }: PageProps<"/redeem">)
         <p className="text-xs tracking-[0.2em] text-champagne-700 uppercase">Counter · Phase 2</p>
         <h1 className="font-display text-3xl">แลกแต้ม</h1>
       </header>
+
+      <PointsCampaignBanner variant="staff" />
 
       <form className="card flex flex-wrap gap-3" action="/redeem">
         <input

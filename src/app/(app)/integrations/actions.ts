@@ -10,6 +10,7 @@ import { pickTier, pointsForBill, TIER_WINDOW_DAYS } from "@/lib/membership";
 import { toSatang } from "@/lib/format";
 import { logAudit } from "@/lib/audit";
 import { logIntegrationEvent } from "@/lib/integration-events";
+import { ensureLaunchPointsReset } from "@/lib/points-reset";
 
 export type ImportPosState = {
   error?: string;
@@ -42,6 +43,7 @@ export async function importFoodStoryCsvAction(_prev: ImportPosState, fd: FormDa
   if (parsed.error) return { error: parsed.error };
   if (parsed.rows.length === 0) return { error: "ไม่พบแถวรายการบิลที่นำเข้าได้ในไฟล์นี้" };
 
+  await ensureLaunchPointsReset();
   const tiers = await db.select().from(membershipTiers);
   const since = new Date(Date.now() - TIER_WINDOW_DAYS * 86_400_000);
 

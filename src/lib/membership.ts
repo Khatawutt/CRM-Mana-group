@@ -33,14 +33,14 @@ export const MANA_TIERS = [
   { code: "SAGE", name: "SAGE", subtitle: "ยอดใช้จ่าย 50,000 บาทขึ้นไป ภายใน 2 ปี", rank: 3, minSpendSatang: 5_000_000, satangPerPoint: 2_500, benefits: "สะสม 1 แต้มทุกการใช้จ่าย 25 บาท · แลกซื้อเมนูพิเศษด้วยแต้ม", approved: true },
 ];
 
-/** Point redemption menu from the poster (แลกซื้อในราคาพิเศษ), valid until 31 Dec 2026 (2569). */
+/** Point redemption menu from the poster (แลกซื้อในราคาพิเศษ), valid until 31 Dec 2027 (2570). */
 export const MANA_REWARDS = [
   { code: "R100", name: "Ice Americano", pointsCost: 100, memberPriceSatang: 4_000, normalPriceSatang: 8_000 },
   { code: "R200", name: "Banoffee", pointsCost: 200, memberPriceSatang: 5_000, normalPriceSatang: 12_900 },
   { code: "R300", name: "French Fries", pointsCost: 300, memberPriceSatang: 5_000, normalPriceSatang: 8_900 },
   { code: "R400", name: "Toast Tomatoes", pointsCost: 400, memberPriceSatang: 6_000, normalPriceSatang: 18_900 },
   { code: "R500", name: "Spaghetti with Dried Chili, Bacon & German Sausage", pointsCost: 500, memberPriceSatang: 7_000, normalPriceSatang: 17_900 },
-].map((r, i) => ({ ...r, rank: i + 1, validUntil: "2026-12-31" }));
+].map((r, i) => ({ ...r, rank: i + 1, validUntil: "2027-12-31" }));
 
 // ── Tier review (periodic re-evaluation) ─────────────────────────
 // Upgrades happen at once when a bill is recorded. Downgrades never happen on their
