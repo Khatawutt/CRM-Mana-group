@@ -1342,6 +1342,31 @@ export function KdsBoard({
   const activeIncomingOrder =
     incomingOpen && incomingIndex >= 0 ? unconfirmedLegacyOrders[incomingIndex] : null;
 
+  const stepIncomingModal = useCallback(
+    (delta: number) => {
+      if (unconfirmedLegacyOrders.length <= 1) return;
+      const nextIdx = (incomingIndex + delta + unconfirmedLegacyOrders.length) % unconfirmedLegacyOrders.length;
+      openIncomingForOrder(unconfirmedLegacyOrders[nextIdx]);
+    },
+    [incomingIndex, openIncomingForOrder, unconfirmedLegacyOrders],
+  );
+  const showPreviousIncoming = useCallback(() => stepIncomingModal(-1), [stepIncomingModal]);
+  const showNextIncoming = useCallback(() => stepIncomingModal(1), [stepIncomingModal]);
+
+  const minimizeIncomingModal = useCallback(() => {
+    for (const o of unconfirmedLegacyOrders) dismissedKeysRef.current.add(legacyOrderKey(o));
+    setIncomingOpen(false);
+    incomingOpenRef.current = false;
+  }, [unconfirmedLegacyOrders]);
+
+  const acceptIncomingOrder = () => {
+    if (activeIncomingOrder) void handleAcceptIncoming(activeIncomingOrder);
+  };
+
+  const cancelIncomingOrder = useCallback(() => {
+    if (activeIncomingOrder) openSupervisorCancel(activeIncomingOrder);
+  }, [activeIncomingOrder, openSupervisorCancel]);
+
   const stats = useMemo(() => {
     const activeUnified = events.filter((e) => e.status !== "done" && e.status !== "cancelled");
     const lateUnified = activeUnified.filter((e) => {
@@ -2526,18 +2551,6 @@ export function KdsBoard({
           ? legacyDisplayItems(ord).filter((it) => !isReservationSummaryItemName(it.name))
           : legacyDisplayItems(ord);
 
-        const stepModal = (delta: number) => {
-          if (unconfirmedLegacyOrders.length <= 1) return;
-          const nextIdx = (incomingIndex + delta + unconfirmedLegacyOrders.length) % unconfirmedLegacyOrders.length;
-          openIncomingForOrder(unconfirmedLegacyOrders[nextIdx]);
-        };
-
-        const minimizeModal = () => {
-          for (const o of unconfirmedLegacyOrders) dismissedKeysRef.current.add(legacyOrderKey(o));
-          setIncomingOpen(false);
-          incomingOpenRef.current = false;
-        };
-
         return (
           <div className={styles.modalBackdrop}>
             <div className={`${styles.modalCard} ${alarmActive ? styles.cardAlarm : ""}`}>
@@ -2590,19 +2603,19 @@ export function KdsBoard({
                   </p>
                   {unconfirmedLegacyOrders.length > 1 && (
                     <div className={styles.incNav}>
-                      <button type="button" className={styles.incNavBtn} onClick={() => stepModal(-1)}>
+                      <button type="button" className={styles.incNavBtn} onClick={showPreviousIncoming}>
                         ‹ ก่อนหน้า
                       </button>
                       <span style={{ fontSize: 12, color: "#7c817f", fontWeight: 600 }}>
                         รอยืนยัน {incomingIndex + 1} / {unconfirmedLegacyOrders.length}
                       </span>
-                      <button type="button" className={styles.incNavBtn} onClick={() => stepModal(1)}>
+                      <button type="button" className={styles.incNavBtn} onClick={showNextIncoming}>
                         ถัดไป ›
                       </button>
                     </div>
                   )}
                 </div>
-                <button type="button" className={styles.toolBtn} onClick={minimizeModal} title="พับหน้าต่างไว้ก่อน">
+                <button type="button" className={styles.toolBtn} onClick={minimizeIncomingModal} title="พับหน้าต่างไว้ก่อน">
                   ✕
                 </button>
               </div>
@@ -2792,12 +2805,12 @@ export function KdsBoard({
                   disabled={incomingBusy}
                   className={styles.btnCancelTiny}
                   title="ยกเลิก (ต้องระบุสาเหตุและรหัสหัวหน้างาน)"
-                  onClick={() => openSupervisorCancel(ord)}
+                  onClick={cancelIncomingOrder}
                 >
                   ยกเลิก
                 </button>
                 <div className={styles.incFootRight}>
-                  <button type="button" className={`${styles.btn} ${styles.btnPrint}`} onClick={minimizeModal}>
+                  <button type="button" className={`${styles.btn} ${styles.btnPrint}`} onClick={minimizeIncomingModal}>
                     พับไว้ก่อน
                   </button>
                   {canTransition && (
@@ -2805,7 +2818,7 @@ export function KdsBoard({
                       type="button"
                       disabled={incomingBusy}
                       className={styles.btnAcceptHero}
-                      onClick={() => void handleAcceptIncoming(ord)}
+                      onClick={acceptIncomingOrder}
                     >
                       {incomingBusy
                         ? "กำลังยืนยันรับคิว…"

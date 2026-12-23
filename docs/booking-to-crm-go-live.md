@@ -17,7 +17,7 @@
 | CRM-Mana-group | `claude/sharp-darwin-3uqh47` (`163b8b1`) | KDS นับเวลาของ Pre-order จาก **วัน/รอบที่ลูกค้ามา** ไม่ใช่เวลาที่กดจอง + นับ "นัดล่วงหน้า" แยกจาก "ออเดอร์ค้าง" |
 | mana-booking | `claude/crm-booking-sync` (`2b6329d`) | ตัวส่งข้อมูล: คีย์แยกสาขา, retry, ตัดข้อความให้พอดี schema, ไม่สร้างซ้ำ, ฟังก์ชัน backfill |
 
-สถานะที่ตรวจเจอ: Production `mana-smart-crm` อยู่ที่ `5b895d5` · Dev preview อยู่ที่ `5e9426d` และ `163b8b1` (READY)
+สถานะที่ตรวจเจอ: Production `mana-smart-crm` อยู่ที่ `24c552d` (ตรวจซ้ำ 23 ธ.ค. 2026) · Dev preview อยู่ที่ `5e9426d` และ `163b8b1` (READY)
 
 ## ข้อควรรู้ก่อนเริ่ม
 
@@ -55,7 +55,7 @@
 | สถานการณ์ | ทำอะไร | ผลต่อหน้าร้าน |
 |---|---|---|
 | ข้อมูลเข้า CRM ผิด/ท่วม | Apps Script → Script Properties → `HUB_EMITTER_ENABLED` = `false` (มีผลทันที) | ลูกค้าจองได้ตามปกติ ชีต+LINE ไม่เปลี่ยน |
-| หน้า KDS มีปัญหาหลัง deploy | Vercel → Deployments → Rollback เป็น `5b895d5` | ไม่กระทบระบบจอง |
+| หน้า KDS มีปัญหาหลัง deploy | Vercel → Deployments → Rollback เป็น `24c552d` (เวอร์ชันก่อน deploy ชุดนี้ ณ 23 ธ.ค.) | ไม่กระทบระบบจอง |
 
 ## ข้อจำกัดที่ต้องรู้ (ใส่ใน SOP หน้าร้าน)
 
