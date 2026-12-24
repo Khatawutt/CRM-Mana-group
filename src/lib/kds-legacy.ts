@@ -66,6 +66,12 @@ export function translateLegacyKdsError(message: string | undefined | null): str
   if (/SUPERVISOR_CANCEL_CODE is not configured/i.test(text)) {
     return "ยังไม่ได้ตั้งค่า SUPERVISOR_CANCEL_CODE หรือ KDS_ACTION_TOKEN ใน Apps Script";
   }
+  if (/Separate supervisor code is required/i.test(text)) {
+    return "ต้องตั้ง SUPERVISOR_CANCEL_CODE ใน Script Properties ของ Apps Script ให้ต่างจาก KDS_ACTION_TOKEN ก่อน จึงจะใช้ปุ่มนี้ได้";
+  }
+  if (/Hotel intake pause reason is required/i.test(text)) {
+    return "กรุณาระบุเหตุผลที่ปิดรับ";
+  }
   if (/Cancellation reason is required/i.test(text)) {
     return "กรุณาระบุสาเหตุการยกเลิกก่อนยืนยัน";
   }
@@ -168,6 +174,8 @@ export type LegacyKdsOrder = {
   scheduledFor: string;
   bookingMeta: LegacyKdsBookingMeta | null;
   acceptedAt: string;
+  /** แขกโอนและแนบสลิปเข้ามาในช่วงผ่อนผันหลังกดปิดรับ Hotel Order */
+  paidBeforePause: boolean;
   canCancel: boolean;
   cancelReasonOptions: string[];
   items: LegacyKdsOrderItem[];
@@ -486,6 +494,7 @@ export function normalizeLegacyOrders(rawOrders: unknown): LegacyKdsOrder[] {
         scheduledFor: String(o.scheduledFor ?? o["Scheduled For"] ?? "").trim(),
         bookingMeta,
         acceptedAt: String(o.acceptedAt ?? o["Accepted At"] ?? "").trim(),
+        paidBeforePause: o.paidBeforePause === true,
         canCancel: o.canCancel === true,
         cancelReasonOptions: Array.isArray(o.cancelReasonOptions)
           ? o.cancelReasonOptions.map((r) => String(r))
