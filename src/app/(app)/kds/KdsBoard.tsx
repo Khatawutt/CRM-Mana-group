@@ -1342,25 +1342,30 @@ export function KdsBoard({
   const activeIncomingOrder =
     incomingOpen && incomingIndex >= 0 ? unconfirmedLegacyOrders[incomingIndex] : null;
 
-  const stepIncoming = (delta: number) => {
-    if (unconfirmedLegacyOrders.length <= 1) return;
-    const nextIdx = (incomingIndex + delta + unconfirmedLegacyOrders.length) % unconfirmedLegacyOrders.length;
-    openIncomingForOrder(unconfirmedLegacyOrders[nextIdx]);
-  };
+  const stepIncomingModal = useCallback(
+    (delta: number) => {
+      if (unconfirmedLegacyOrders.length <= 1) return;
+      const nextIdx = (incomingIndex + delta + unconfirmedLegacyOrders.length) % unconfirmedLegacyOrders.length;
+      openIncomingForOrder(unconfirmedLegacyOrders[nextIdx]);
+    },
+    [incomingIndex, openIncomingForOrder, unconfirmedLegacyOrders],
+  );
+  const showPreviousIncoming = useCallback(() => stepIncomingModal(-1), [stepIncomingModal]);
+  const showNextIncoming = useCallback(() => stepIncomingModal(1), [stepIncomingModal]);
 
-  const minimizeIncoming = () => {
+  const minimizeIncomingModal = useCallback(() => {
     for (const o of unconfirmedLegacyOrders) dismissedKeysRef.current.add(legacyOrderKey(o));
     setIncomingOpen(false);
     incomingOpenRef.current = false;
-  };
+  }, [unconfirmedLegacyOrders]);
 
-  const acceptIncoming = () => {
+  const acceptIncomingOrder = () => {
     if (activeIncomingOrder) void handleAcceptIncoming(activeIncomingOrder);
   };
 
-  const cancelIncoming = () => {
+  const cancelIncomingOrder = useCallback(() => {
     if (activeIncomingOrder) openSupervisorCancel(activeIncomingOrder);
-  };
+  }, [activeIncomingOrder, openSupervisorCancel]);
 
   const stats = useMemo(() => {
     const activeUnified = events.filter((e) => e.status !== "done" && e.status !== "cancelled");
@@ -1929,6 +1934,12 @@ export function KdsBoard({
               <span className={styles.statBoxNum}>{stats.pendingTotal}</span>
               <span className={styles.statBoxLabel}>ออเดอร์ค้าง</span>
             </div>
+            {stats.scheduledTotal > 0 && (
+              <div className={styles.statBox}>
+                <span className={styles.statBoxNum}>{stats.scheduledTotal}</span>
+                <span className={styles.statBoxLabel}>นัดล่วงหน้า</span>
+              </div>
+            )}
             <div
               className={`${styles.statBox} ${
                 alarmActive ? styles.statBoxAlarm : stats.unconfirmedTotal > 0 ? styles.statBoxPending : ""
@@ -1941,12 +1952,6 @@ export function KdsBoard({
               <span className={styles.statBoxNum}>{stats.unconfirmedTotal}</span>
               <span className={styles.statBoxLabel}>รอยืนยันรับคิว</span>
             </div>
-            {stats.scheduledTotal > 0 && (
-              <div className={styles.statBox}>
-                <span className={styles.statBoxNum}>{stats.scheduledTotal}</span>
-                <span className={styles.statBoxLabel}>นัดล่วงหน้า</span>
-              </div>
-            )}
             <div className={`${styles.statBox} ${stats.lateTotal > 0 ? styles.statBoxLate : ""}`}>
               <span className={styles.statBoxNum}>{stats.lateTotal}</span>
               <span className={styles.statBoxLabel}>รอเกิน 20 นาที</span>
@@ -2598,19 +2603,19 @@ export function KdsBoard({
                   </p>
                   {unconfirmedLegacyOrders.length > 1 && (
                     <div className={styles.incNav}>
-                      <button type="button" className={styles.incNavBtn} onClick={() => stepIncoming(-1)}>
+                      <button type="button" className={styles.incNavBtn} onClick={showPreviousIncoming}>
                         ‹ ก่อนหน้า
                       </button>
                       <span style={{ fontSize: 12, color: "#7c817f", fontWeight: 600 }}>
                         รอยืนยัน {incomingIndex + 1} / {unconfirmedLegacyOrders.length}
                       </span>
-                      <button type="button" className={styles.incNavBtn} onClick={() => stepIncoming(1)}>
+                      <button type="button" className={styles.incNavBtn} onClick={showNextIncoming}>
                         ถัดไป ›
                       </button>
                     </div>
                   )}
                 </div>
-                <button type="button" className={styles.toolBtn} onClick={minimizeIncoming} title="พับหน้าต่างไว้ก่อน">
+                <button type="button" className={styles.toolBtn} onClick={minimizeIncomingModal} title="พับหน้าต่างไว้ก่อน">
                   ✕
                 </button>
               </div>
@@ -2800,12 +2805,12 @@ export function KdsBoard({
                   disabled={incomingBusy}
                   className={styles.btnCancelTiny}
                   title="ยกเลิก (ต้องระบุสาเหตุและรหัสหัวหน้างาน)"
-                  onClick={cancelIncoming}
+                  onClick={cancelIncomingOrder}
                 >
                   ยกเลิก
                 </button>
                 <div className={styles.incFootRight}>
-                  <button type="button" className={`${styles.btn} ${styles.btnPrint}`} onClick={minimizeIncoming}>
+                  <button type="button" className={`${styles.btn} ${styles.btnPrint}`} onClick={minimizeIncomingModal}>
                     พับไว้ก่อน
                   </button>
                   {canTransition && (
@@ -2813,7 +2818,7 @@ export function KdsBoard({
                       type="button"
                       disabled={incomingBusy}
                       className={styles.btnAcceptHero}
-                      onClick={acceptIncoming}
+                      onClick={acceptIncomingOrder}
                     >
                       {incomingBusy
                         ? "กำลังยืนยันรับคิว…"
