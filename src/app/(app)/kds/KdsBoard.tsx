@@ -17,6 +17,8 @@ import {
   type ReservationScheduleMode,
 } from "@/lib/kds-legacy";
 import { computeKdsTiming, formatScheduledLabel } from "@/lib/kds-timing";
+import type { HotelIntakeState } from "@/lib/hotel-intake";
+import { HotelIntakeBanner, HotelIntakeButton, HotelIntakeModal } from "./HotelIntake";
 import styles from "./kds.module.css";
 
 export type KdsBranchOption = {
@@ -63,6 +65,7 @@ type LegacyOrdersResponse = {
   reservationSheetUrl: string | null;
   hasServerToken: boolean;
   supervisorCancelReasonOptions?: string[];
+  hotelIntake?: HotelIntakeState | null;
   syncResult?: { status?: string; imported?: number; updated?: number; message?: string };
   orders: LegacyKdsOrder[];
   error?: string;
@@ -322,6 +325,10 @@ export function KdsBoard({
   const [supBusy, setSupBusy] = useState(false);
   const [supError, setSupError] = useState<string | null>(null);
 
+  // เปิด/ปิดรับ Hotel Order: intakeModal = null ปิดอยู่, true กำลังจะเปิดรับ, false กำลังจะปิดรับ
+  const [hotelIntake, setHotelIntake] = useState<HotelIntakeState | null>(null);
+  const [intakeModal, setIntakeModal] = useState<boolean | null>(null);
+
   // Sales closing modals
   const [dailyOpen, setDailyOpen] = useState(false);
   const [dailyDate, setDailyDate] = useState(() => bangkokDateKey());
@@ -352,6 +359,9 @@ export function KdsBoard({
   const legacyOrdersRef = useRef<LegacyKdsOrder[]>([]);
   const incomingOpenRef = useRef(false);
   const supCancelOpenRef = useRef(false);
+  const intakeModalOpenRef = useRef(false);
+  // เพิ่มทุกครั้งที่กดสำเร็จหรือเปลี่ยนสาขา คำตอบ poll ที่ถามไว้ก่อนหน้าจะไม่มาทับสถานะใหม่
+  const intakeRevisionRef = useRef(0);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -530,7 +540,7 @@ export function KdsBoard({
       }
 
       const newlyUnconfirmed = unconfirmed.filter((o) => !dismissedKeysRef.current.has(legacyOrderKey(o)));
-      if (newlyUnconfirmed.length > 0 && !incomingOpenRef.current && !supCancelOpenRef.current) {
+      if (newlyUnconfirmed.length > 0 && !incomingOpenRef.current && !supCancelOpenRef.current && !intakeModalOpenRef.current) {
         openIncomingForOrder(newlyUnconfirmed[0]);
       }
     },
@@ -583,6 +593,7 @@ export function KdsBoard({
       if (cursor) queueParams.set("cursor", cursor);
       const legacyParams = new URLSearchParams({ branchCode });
       if (syncReservations) legacyParams.set("sync", "1");
+      const intakeRevision = intakeRevisionRef.current;
 
       try {
         const [queueRes, legacyRes] = await Promise.all([
@@ -622,6 +633,7 @@ export function KdsBoard({
             if (Array.isArray(legacyData.supervisorCancelReasonOptions) && legacyData.supervisorCancelReasonOptions.length) {
               setSupervisorReasons(legacyData.supervisorCancelReasonOptions);
             }
+            if (intakeRevision === intakeRevisionRef.current) setHotelIntake(legacyData.hotelIntake ?? null);
             newLegacy = Array.isArray(legacyData.orders) ? legacyData.orders : [];
             setLegacyOrders(newLegacy);
             legacyOrdersRef.current = newLegacy;
@@ -676,10 +688,44 @@ export function KdsBoard({
     [branchCode, evaluateUnconfirmedOrders, playChime, showToast, soundEnabled],
   );
 
+  const openIntakeModal = () => {
+    if (!canManage || !hotelIntake) return;
+    intakeModalOpenRef.current = true;
+    setIntakeModal(!hotelIntake.open);
+  };
+
+  const closeIntakeModal = () => {
+    intakeModalOpenRef.current = false;
+    setIntakeModal(null);
+  };
+
+  const submitHotelIntake = async (input: { open: boolean; reason: string; supervisorCode: string }) => {
+    try {
+      const csrf = await ensureCsrfToken();
+      const res = await fetch("/api/kds/legacy/orders", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-csrf-token": csrf },
+        body: JSON.stringify({ action: "setHotelIntake", branchCode, ...input }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string; hotelIntake?: HotelIntakeState | null };
+      if (!res.ok) return data.error || "บันทึกไม่สำเร็จ";
+      intakeRevisionRef.current += 1;
+      setHotelIntake(data.hotelIntake ?? null);
+      closeIntakeModal();
+      showToast(input.open ? "✓ เปิดรับออเดอร์โรงแรมแล้ว" : "✓ ปิดรับออเดอร์โรงแรมแล้ว");
+      return null;
+    } catch {
+      return "เชื่อมต่อระบบออเดอร์ไม่ได้ กรุณาดูสถานะบนปุ่มอีกครั้งก่อนกดซ้ำ";
+    }
+  };
+
   const handleBranchChange = (nextCode: string) => {
     setBranchCode(nextCode);
     setLegacyOrders([]);
     legacyOrdersRef.current = [];
+    intakeRevisionRef.current += 1;
+    setHotelIntake(null);
+    closeIntakeModal();
     setDailySummary(null);
     setMonthlySummary(null);
     setErrorMessage(null);
@@ -718,6 +764,8 @@ export function KdsBoard({
         setSupCancelOrder(null);
         supCancelOpenRef.current = false;
         setSupCode("");
+        intakeModalOpenRef.current = false;
+        setIntakeModal(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -1515,6 +1563,9 @@ export function KdsBoard({
               {stLow === "ready" && (
                 <span className={`${styles.badge} ${styles.badgeReady}`}>🍽 พร้อมเสิร์ฟ</span>
               )}
+              {order.paidBeforePause && (
+                <span className={`${styles.badge} ${styles.badgePaidEarly}`}>💳 จ่ายก่อนปิดรับ</span>
+              )}
               {order.slip && (
                 <a
                   href={order.slip}
@@ -1982,6 +2033,8 @@ export function KdsBoard({
             </select>
           )}
 
+          {hotelIntake && <HotelIntakeButton state={hotelIntake} canManage={canManage} onOpenModal={openIntakeModal} />}
+
           <button
             type="button"
             className={`${styles.toolBtn} ${soundEnabled ? styles.toolBtnOn : ""}`}
@@ -2060,6 +2113,10 @@ export function KdsBoard({
       </header>
 
       {errorMessage && <div className={styles.alert}>⚠️ {errorMessage}</div>}
+
+      {hotelIntake && (
+        <HotelIntakeBanner state={hotelIntake} nowMs={nowMs} canManage={canManage} onOpenModal={openIntakeModal} />
+      )}
 
       {/* Pending Confirmation Alert Banner */}
       {unconfirmedLegacyOrders.length > 0 && (
@@ -2582,6 +2639,9 @@ export function KdsBoard({
                             ? "🏨 ออเดอร์โรงแรม (In-Room)"
                             : `📦 ${ord.sheetName || ord.source}`}
                     </span>
+                    {ord.paidBeforePause && (
+                      <span className={`${styles.badge} ${styles.badgePaidEarly}`}>💳 จ่ายก่อนปิดรับ</span>
+                    )}
                     {mins != null && (
                       <span
                         className={`${styles.timer} ${
@@ -2946,6 +3006,16 @@ export function KdsBoard({
             </div>
           </div>
         </div>
+      )}
+
+      {intakeModal !== null && hotelIntake && (
+        <HotelIntakeModal
+          key={String(intakeModal)}
+          opening={intakeModal}
+          reasonOptions={hotelIntake.reasonOptions}
+          onClose={closeIntakeModal}
+          onSubmit={submitHotelIntake}
+        />
       )}
 
       {toastMessage && <div className={styles.toast}>{toastMessage}</div>}
