@@ -153,7 +153,7 @@ export function AppShell({
       </aside>
 
       {/* Main Content Area */}
-      <div className={`flex min-h-screen flex-1 flex-col transition-all duration-200 ease-out print:ml-0 ${desktopContentMargin}`}>
+      <div className={`flex min-h-screen min-w-0 flex-1 flex-col transition-all duration-200 ease-out print:ml-0 ${desktopContentMargin}`}>
         <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-line bg-white/90 px-3 py-2 backdrop-blur-md pt-safe print:hidden sm:px-4 lg:px-8">
           <div className="flex min-w-0 items-center gap-2">
             <button
@@ -202,7 +202,7 @@ export function AppShell({
         </header>
 
         <main
-          className={`mx-auto w-full flex-1 px-3 py-4 print:max-w-none print:p-0 sm:px-5 sm:py-6 lg:px-8 lg:py-8 ${
+          className={`mx-auto w-full min-w-0 flex-1 px-3 py-4 print:max-w-none print:p-0 sm:px-5 sm:py-6 lg:px-8 lg:py-8 ${
             sidebarMode === "hidden" ? "max-w-[1600px]" : "max-w-7xl"
           }`}
         >
