@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { isProductionMode } from "@/lib/app-mode";
+import { PointsCampaignBanner } from "@/components/points-campaign-banner";
 
 export const metadata: Metadata = {
   title: isProductionMode ? "MANA Member" : "MANA Member · Development",
@@ -19,6 +20,7 @@ export default function MemberRoot({ children }: { children: React.ReactNode }) 
             DEVELOPMENT · ข้อมูลจำลอง · ยังไม่เปิดให้ลูกค้าใช้งานจริง
           </div>
         )}
+        <PointsCampaignBanner variant="member-strip" />
         {children}
       </div>
     </div>

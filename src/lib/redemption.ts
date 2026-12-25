@@ -4,10 +4,12 @@ import { db } from "@/db";
 import { customers, pointsLedger, rewards } from "@/db/schema";
 import { bangkokToday, redeemBlocker } from "@/lib/membership";
 import { formatBaht } from "@/lib/format";
+import { ensureLaunchPointsReset } from "@/lib/points-reset";
 import type { RewardOption } from "@/app/(app)/redeem/forms";
 
 /** Poster rewards with why each one can't be redeemed right now (null = can). */
 export async function rewardOptions(balance: number): Promise<RewardOption[]> {
+  await ensureLaunchPointsReset();
   const today = bangkokToday();
   const rows = await db.select().from(rewards).where(eq(rewards.active, true)).orderBy(asc(rewards.rank));
   return rows.map((r) => ({
@@ -22,6 +24,7 @@ export async function rewardOptions(balance: number): Promise<RewardOption[]> {
 }
 
 export async function pointBalance(customerId: number) {
+  await ensureLaunchPointsReset();
   const [{ balance }] = await db
     .select({ balance: sql<number>`coalesce(sum(${pointsLedger.points}), 0)` })
     .from(pointsLedger)

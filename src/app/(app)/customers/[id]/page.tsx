@@ -7,6 +7,7 @@ import { can } from "@/lib/permissions";
 import { getCustomer } from "@/lib/customers";
 import { displayPhone, formatBaht, formatDate, formatDateTime, fullName, maskPhone } from "@/lib/format";
 import { SegmentChip, TierChip } from "@/components/chips";
+import { PointsCampaignBanner } from "@/components/points-campaign-banner";
 import { removeCustomerTagAction, setMarketingConsentAction } from "../actions";
 import { AddNoteForm, AddTagForm, AdjustPointsForm, RecordVisitForm, RequestAdjustPointsForm } from "./forms";
 import { RedeemForm } from "../../redeem/forms";
@@ -63,6 +64,8 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           ⚠ ข้อมูลแพ้อาหาร: <strong>{c.dietaryInfo}</strong>
         </div>
       )}
+
+      <PointsCampaignBanner variant="staff" />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="แต้มคงเหลือ" value={stats.points.toLocaleString()} />

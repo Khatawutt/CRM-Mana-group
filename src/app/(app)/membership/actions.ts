@@ -8,6 +8,7 @@ import { membershipTiers, rewards } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { toSatang } from "@/lib/format";
+import { executePointsReset } from "@/lib/points-reset";
 
 const tierSchema = z.object({
   id: z.coerce.number().int().positive(),
@@ -171,4 +172,61 @@ export async function updateRewardAction(_prev: string | null, fd: FormData): Pr
   revalidatePath("/redeem");
   revalidatePath("/member/privileges");
   return "✓ บันทึกแล้ว";
+}
+
+export type ResetPointsCampaignState = { error?: string; ok?: string } | null;
+
+const resetCampaignSchema = z.object({
+  confirm: z.string().trim(),
+  note: z.string().trim().max(150, "หมายเหตุยาวไม่เกิน 150 ตัวอักษร").optional(),
+});
+
+export async function resetPointsCampaignAction(
+  _prev: ResetPointsCampaignState,
+  fd: FormData,
+): Promise<ResetPointsCampaignState> {
+  let user;
+  try {
+    user = await requirePermission("settings.manage");
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+
+  const parsed = resetCampaignSchema.safeParse({
+    confirm: String(fd.get("confirm") ?? ""),
+    note: String(fd.get("note") ?? ""),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (parsed.data.confirm.toUpperCase() !== "RESET") {
+    return { error: "กรุณาพิมพ์คำว่า RESET เพื่อยืนยันการรีเซ็ตแต้มทั้งหมดเป็น 0" };
+  }
+
+  const result = await executePointsReset({
+    mode: "manual",
+    triggerSource: "manual",
+    triggeredById: user.id,
+    note: parsed.data.note || null,
+  });
+
+  if (result.alreadyExecuted) {
+    return { ok: "ระบบได้รีเซ็ตแต้มเริ่มแคมเปญจริงไปแล้วก่อนหน้านี้" };
+  }
+  if (!result.executed) {
+    return { error: "ไม่สามารถรีเซ็ตแต้มได้ในขณะนี้" };
+  }
+
+  revalidatePath("/membership");
+  revalidatePath("/membership/approvals");
+  revalidatePath("/customers");
+  revalidatePath("/redeem");
+  revalidatePath("/member");
+  revalidatePath("/member/privileges");
+  revalidatePath("/member/history");
+  revalidatePath("/audit");
+
+  const { resetMembersCount, totalPointsCleared, rejectedRequestsCount } = result.record;
+  return {
+    ok: `รีเซ็ตแต้มเป็น 0 เรียบร้อยแล้ว · สมาชิก ${resetMembersCount.toLocaleString()} ราย (-${totalPointsCleared.toLocaleString()} แต้ม)` +
+      (rejectedRequestsCount > 0 ? ` · ยกเลิกคำขอปรับแต้มค้างอนุมัติ ${rejectedRequestsCount} รายการ` : ""),
+  };
 }
