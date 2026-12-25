@@ -1,11 +1,15 @@
 .root {
   color: #3f4443;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .topbar {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
   padding: 14px 18px;
   margin-bottom: 16px;
   background: rgba(255, 253, 248, 0.94);
@@ -20,12 +24,15 @@
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .titleGroup {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .title {
@@ -35,6 +42,7 @@
   color: #283937;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+  overflow-wrap: anywhere;
 }
 
 .sub {
@@ -48,6 +56,8 @@
   align-items: stretch;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .statBox {
@@ -164,6 +174,8 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .select,
@@ -173,6 +185,8 @@
   justify-content: center;
   gap: 6px;
   min-height: 38px;
+  min-width: 0;
+  max-width: 100%;
   padding: 0 13px;
   border-radius: 999px;
   border: 1px solid #d6ccb3;
@@ -182,7 +196,7 @@
   font-weight: 500;
   cursor: pointer;
   text-decoration: none;
-  touch-manipulation: manipulation;
+  touch-action: manipulation;
 }
 
 .toolBtn:hover,
@@ -207,6 +221,40 @@
   background: #e6eee1;
   border-color: #bcd0b6;
   color: #2f5a33;
+}
+
+.toolBtnPaused,
+.toolBtnPaused:hover {
+  background: #a92c1b;
+  border-color: #7d1b0e;
+  color: #fff8f6;
+}
+
+.intakeBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #a92c1b;
+  border: 1.5px solid #7d1b0e;
+  color: #fff8f6;
+}
+
+.intakeBannerStale {
+  border: 4px solid #ffd27a;
+}
+
+.intakeBannerTitle {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.intakeBannerSub {
+  font-size: 13px;
 }
 
 .statusDot {
@@ -671,13 +719,17 @@
 .grid {
   display: grid;
   gap: 14px;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   align-items: start;
   margin-bottom: 22px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .card {
   position: relative;
+  min-width: 0;
+  max-width: 100%;
   background: #fffdf8;
   border: 1px solid #e7dfcb;
   border-radius: 14px;
@@ -728,6 +780,7 @@
   font-weight: 700;
   line-height: 1.05;
   color: #283937;
+  overflow-wrap: anywhere;
 }
 
 .guestName {
@@ -736,6 +789,7 @@
   font-weight: 600;
   color: #283937;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .meta {
@@ -803,6 +857,12 @@
   color: #fffaf0;
   font-size: 12px;
   letter-spacing: 0.03em;
+}
+
+.badgePaidEarly {
+  background: #fff1d6;
+  color: #6e470a;
+  border: 1px solid #e3b663;
 }
 
 .badgePending {
@@ -910,6 +970,10 @@
   border-bottom: 1px dashed #eae3d2;
 }
 
+.itemRow > div {
+  min-width: 0;
+}
+
 .itemRow:last-child {
   border-bottom: 0;
 }
@@ -924,6 +988,7 @@
   font-weight: 600;
   color: #283937;
   line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .itemEn {
@@ -936,12 +1001,14 @@
 .itemNote {
   margin-top: 4px;
   display: inline-block;
+  max-width: 100%;
   padding: 2px 7px;
   border-radius: 6px;
   background: #fbf0d9;
   color: #7a5310;
   font-size: 12px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .itemSide {
@@ -1045,6 +1112,12 @@
 
 .btnCancel:hover:not(:disabled) {
   background: #f8e4dd;
+}
+
+.btnDanger {
+  background: #b5523b;
+  color: #fff;
+  border-color: #b5523b;
 }
 
 .btnCancelTiny {
@@ -1311,6 +1384,7 @@
   width: 100%;
   max-width: 660px;
   max-height: 90dvh;
+  overflow-x: hidden;
   overflow-y: auto;
   background: #fffdf8;
   border: 1px solid #e7dfcb;
@@ -1324,9 +1398,14 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 16px 20px;
   border-bottom: 1px solid #e7dfcb;
+}
+
+.modalHead > div {
+  min-width: 0;
 }
 
 .modalTitle {
@@ -1479,4 +1558,33 @@
 .loadMoreWrap {
   margin-top: 12px;
   text-align: center;
+}
+
+@media (max-width: 480px) {
+  .topbar {
+    padding: 12px;
+  }
+
+  .title {
+    font-size: 16px;
+    letter-spacing: 0.08em;
+  }
+
+  .statBox {
+    flex: 1 1 80px;
+    min-width: 0;
+    padding: 6px 8px;
+  }
+
+  .cardHead {
+    padding: 12px 12px 10px 16px;
+  }
+
+  .items {
+    margin: 0 12px 0 16px;
+  }
+
+  .cardFoot {
+    padding: 10px 12px 12px 16px;
+  }
 }

@@ -8,6 +8,7 @@ import { can } from "@/lib/permissions";
 import { verifyCsrfToken } from "@/lib/csrf";
 import { logAudit } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/session";
+import { parseHotelIntake } from "@/lib/hotel-intake";
 import {
   DEFAULT_SUPERVISOR_CANCEL_REASONS,
   fetchAppsScriptJson,
@@ -101,6 +102,7 @@ export async function GET(request: Request) {
         reservationSheetUrl: canOpenSheet ? cfg.reservationSheetUrl : null,
         hasServerToken: Boolean(cfg.actionToken),
         supervisorCancelReasonOptions,
+        hotelIntake: parseHotelIntake(data.hotelIntake),
         ...(syncResult ? { syncResult } : {}),
         orders,
       },
@@ -150,6 +152,13 @@ const postSchema = z.discriminatedUnion("action", [
     reason: z.string().trim().max(200).optional(),
     actionToken: z.string().trim().max(200).optional(),
   }),
+  z.object({
+    action: z.literal("setHotelIntake"),
+    branchCode: z.string().trim().min(1),
+    open: z.boolean(),
+    reason: z.string().trim().max(200).default(""),
+    supervisorCode: z.string().trim().min(1).max(200),
+  }),
 ]);
 
 export async function POST(request: Request) {
@@ -194,6 +203,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "เฉพาะ Supervisor หรือ BOM เท่านั้นที่ยกเลิกรายการได้" }, { status: 403, headers: noStore });
   }
 
+  if (parsed.data.action === "setHotelIntake" && !can(user.role, "kds.manage")) {
+    return NextResponse.json(
+      { error: "เฉพาะ Supervisor หรือ BOM เท่านั้นที่เปิด/ปิดรับออเดอร์โรงแรมได้" },
+      { status: 403, headers: noStore },
+    );
+  }
+
   const cfg = getLegacyKdsBranchConfig(branch.code);
   if (!cfg.scriptUrl) {
     return NextResponse.json({ error: "สาขานี้ยังไม่ได้เชื่อมระบบ KDS Sheets เดิม" }, { status: 400, headers: noStore });
@@ -209,6 +225,16 @@ export async function POST(request: Request) {
       supervisorName: parsed.data.supervisorName,
       supervisorAcknowledged: true,
       supervisorCode: parsed.data.supervisorCode,
+    };
+  } else if (parsed.data.action === "setHotelIntake") {
+    // ชื่อผู้กดมาจากบัญชีที่ล็อกอิน ไม่รับจากหน้าจอ
+    upstreamPayload = {
+      action: "setHotelIntake",
+      open: parsed.data.open,
+      reason: parsed.data.reason,
+      supervisorName: user.name,
+      supervisorCode: parsed.data.supervisorCode,
+      screen: "CRM KDS",
     };
   } else {
     const token = cfg.actionToken || parsed.data.actionToken || "";
@@ -260,6 +286,24 @@ export async function POST(request: Request) {
         { error: msg, authFailed, supervisorAuthFailed },
         { status: authFailed || supervisorAuthFailed ? 401 : 400, headers: noStore },
       );
+    }
+
+    if (parsed.data.action === "setHotelIntake") {
+      const hotelIntake = parseHotelIntake(result.hotelIntake);
+      try {
+        await logAudit({
+          userId: user.id,
+          action: "kds.legacy.hotel_intake",
+          entity: "kds_hotel_intake",
+          entityId: branch.code,
+          branchId: branch.id,
+          details: { open: parsed.data.open, reason: parsed.data.reason || null, changed: result.changed === true },
+        });
+      } catch (auditErr) {
+        // สวิตช์เปลี่ยนไปแล้วจริง ห้ามตอบว่าไม่สำเร็จ (Apps Script บันทึกไว้ในแท็บ Hotel Intake Log ด้วย)
+        console.error("hotel intake audit failed", auditErr);
+      }
+      return NextResponse.json({ ok: true, changed: result.changed === true, hotelIntake }, { headers: noStore });
     }
 
     const auditAction =

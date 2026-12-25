@@ -228,7 +228,7 @@ export default async function ReservationsPage({
   }
 
   return (
-    <div className="space-y-5 sm:space-y-6">
+    <div className="min-w-0 space-y-5 sm:space-y-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs tracking-[0.2em] text-champagne-700 uppercase">CRM-05 Reservations · Smart Operations</p>
@@ -523,9 +523,10 @@ export default async function ReservationsPage({
       </section>
 
       {/* Tablet & Desktop Table View (>= md) */}
-      <section className="card hidden overflow-x-auto p-0 md:block">
+      <section className="card hidden min-w-0 overflow-hidden p-0 md:block">
         <h2 className="px-5 pt-5 pb-2 font-semibold">รายการจอง ({rows.length})</h2>
-        <table className="w-full min-w-[960px]">
+        <div className="w-full overflow-x-auto">
+          <table className="w-full min-w-[960px]">
           <thead>
             <tr>
               <th className="th">วันเวลา / รหัส</th>
@@ -723,7 +724,8 @@ export default async function ReservationsPage({
               </tr>
             )}
           </tbody>
-        </table>
+          </table>
+        </div>
       </section>
     </div>
   );

@@ -95,7 +95,7 @@ export function CreateRewardForm() {
         </div>
         <div className="sm:col-span-2">
           <label className="label">หมดเขต</label>
-          <input name="validUntil" type="date" defaultValue="2026-12-31" className="input" />
+          <input name="validUntil" type="date" defaultValue="2027-12-31" className="input" />
         </div>
         <div className="flex items-end justify-end gap-3 sm:col-span-3">
           {msg && <span className={`text-xs ${msg.startsWith("✓") ? "text-success" : "text-danger"}`}>{msg}</span>}
