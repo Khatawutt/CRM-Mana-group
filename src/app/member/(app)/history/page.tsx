@@ -5,6 +5,7 @@ import { branches } from "@/db/schema";
 import { requireMember } from "@/lib/member-session";
 import { getCustomer } from "@/lib/customers";
 import { formatBaht, formatDate, formatDateTime } from "@/lib/format";
+import { PointsCampaignBanner } from "@/components/points-campaign-banner";
 
 const ENTRY: Record<string, string> = { earn: "สะสมแต้ม", redeem: "แลกแต้ม", adjust: "ปรับแต้ม", expire: "แต้มหมดอายุ", reverse: "คืนแต้ม" };
 const RES_STATUS: Record<string, { label: string; cls: string }> = {
@@ -67,6 +68,7 @@ export default async function MemberHistory({ searchParams }: PageProps<"/member
             <p className="text-[11px] text-champagne">แต้มคงเหลือ</p>
             <p className="font-display text-4xl">{d.stats.points.toLocaleString()}</p>
           </div>
+          <PointsCampaignBanner variant="member" className="mt-3" />
           <ul className="mt-4 space-y-2">
             {d.ledger.map((l) => (
               <li key={l.id} className="flex items-center justify-between rounded-xl border border-line bg-white px-4 py-3">

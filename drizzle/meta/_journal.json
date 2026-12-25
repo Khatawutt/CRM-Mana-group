@@ -29,6 +29,34 @@
       "when": 1797519704318,
       "tag": "0003_wild_lilith",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797663395611,
+      "tag": "0004_loose_reavers",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797664702878,
+      "tag": "0005_keen_impossible_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797766800000,
+      "tag": "0006_reservations_upgrade",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798030000000,
+      "tag": "0007_points_campaign_resets",
+      "breakpoints": true
     }
   ]
 }

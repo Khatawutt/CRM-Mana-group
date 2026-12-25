@@ -19,12 +19,17 @@ export const PERMISSIONS = {
   "users.manage": ["bom"], // sole super-admin account (brand.ops@manabkk.com)
   "campaigns.manage": ["owner", "bom"],
   "coupons.redeem": ["bom", "supervisor", "staff"],
-  "reservations.manage": ["owner", "bom", "supervisor", "staff"],
+  "reservations.view": ["owner", "bom", "supervisor", "staff"],
+  "reservations.manage": ["bom", "supervisor", "staff"],
   "catering.manage": ["owner", "bom", "supervisor"],
   "feedback.manage": ["owner", "bom", "supervisor"],
   "automation.manage": ["bom"],
   "export.data": ["owner", "bom", "supervisor"],
   "audit.view": ["bom"], // logs, integrations, API contracts restricted to sole super-admin
+  "kds.view": ["owner", "bom", "supervisor", "staff"],
+  "kds.transition": ["bom", "supervisor", "staff"],
+  "kds.reports": ["owner", "bom", "supervisor"],
+  "kds.manage": ["bom", "supervisor"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

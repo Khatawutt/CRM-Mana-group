@@ -107,16 +107,17 @@ describe("tier review", () => {
 });
 
 describe("redemption", () => {
-  const ice = { ...MANA_REWARDS[0], active: true }; // 100 pt, valid until 2026-12-31
+  const ice = { ...MANA_REWARDS[0], active: true }; // 100 pt, valid until 2027-12-31
 
   it("allows redeeming with enough points before the promotion ends", () => {
     expect(redeemBlocker(ice, 100, "2026-12-17")).toBeNull();
-    expect(redeemBlocker(ice, 450, "2026-12-31")).toBeNull(); // last day still valid
+    expect(redeemBlocker(ice, 450, "2027-01-01")).toBeNull(); // valid through launch year 2570
+    expect(redeemBlocker(ice, 450, "2027-12-31")).toBeNull(); // last day still valid
   });
 
   it("blocks when points are short, expired or inactive", () => {
     expect(redeemBlocker(ice, 99, "2026-12-17")).toContain("ขาดอีก 1");
-    expect(redeemBlocker(ice, 500, "2027-01-01")).toContain("หมดเขต");
+    expect(redeemBlocker(ice, 500, "2028-01-01")).toContain("หมดเขต");
     expect(redeemBlocker({ ...ice, active: false }, 500, "2026-12-17")).toContain("ปิด");
     expect(redeemBlocker({ ...ice, validUntil: null }, 100, "2030-01-01")).toBeNull();
   });

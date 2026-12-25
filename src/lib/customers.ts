@@ -16,6 +16,7 @@ import {
 } from "@/db/schema";
 import { segmentOf } from "@/lib/segments";
 import { normalizePhone } from "@/lib/format";
+import { ensureLaunchPointsReset } from "@/lib/points-reset";
 
 const n = (v: unknown) => Number(v ?? 0);
 const d = (v: unknown) => (v ? new Date(v as string) : null);
@@ -49,6 +50,7 @@ const pointBalances = qb
 export type CustomerRow = Awaited<ReturnType<typeof listCustomers>>[number];
 
 export async function listCustomers(opts: { q?: string; limit?: number }) {
+  await ensureLaunchPointsReset();
   const q = opts.q?.trim();
   const phoneDigits = q ? normalizePhone(q) : "";
   const where = q
@@ -106,6 +108,7 @@ export async function listCustomers(opts: { q?: string; limit?: number }) {
 }
 
 export async function getCustomer(id: number) {
+  await ensureLaunchPointsReset();
   const [c] = await db.select().from(customers).where(eq(customers.id, id));
   if (!c) return null;
   const [m] = await db

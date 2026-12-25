@@ -26,8 +26,8 @@ export function getLineBranchConfig(slug: LineBranchSlug): LineBranchConfig {
       branchCode: "GARDEN",
       branchName: "MANA Garden",
       basicId: process.env.LINE_GARDEN_BASIC_ID ?? "@087xjlha",
-      channelSecret: process.env.LINE_GARDEN_CHANNEL_SECRET ?? process.env.LINE_CHANNEL_SECRET,
-      channelAccessToken: process.env.LINE_GARDEN_CHANNEL_ACCESS_TOKEN ?? process.env.LINE_CHANNEL_ACCESS_TOKEN,
+      channelSecret: process.env.LINE_GARDEN_CHANNEL_SECRET,
+      channelAccessToken: process.env.LINE_GARDEN_CHANNEL_ACCESS_TOKEN,
       webhookPath: "/api/v1/webhooks/line/garden",
       secretEnvName: "LINE_GARDEN_CHANNEL_SECRET",
       tokenEnvName: "LINE_GARDEN_CHANNEL_ACCESS_TOKEN",
@@ -38,8 +38,8 @@ export function getLineBranchConfig(slug: LineBranchSlug): LineBranchConfig {
     branchCode: "RATCHAYOTHIN",
     branchName: "MANA Ratchayothin",
     basicId: process.env.LINE_RATCHA_BASIC_ID ?? "@887vasqt",
-    channelSecret: process.env.LINE_RATCHA_CHANNEL_SECRET ?? process.env.LINE_CHANNEL_SECRET,
-    channelAccessToken: process.env.LINE_RATCHA_CHANNEL_ACCESS_TOKEN ?? process.env.LINE_CHANNEL_ACCESS_TOKEN,
+    channelSecret: process.env.LINE_RATCHA_CHANNEL_SECRET,
+    channelAccessToken: process.env.LINE_RATCHA_CHANNEL_ACCESS_TOKEN,
     webhookPath: "/api/v1/webhooks/line/ratchayothin",
     secretEnvName: "LINE_RATCHA_CHANNEL_SECRET",
     tokenEnvName: "LINE_RATCHA_CHANNEL_ACCESS_TOKEN",
@@ -65,6 +65,11 @@ export function extractThaiPhoneFromText(text: string): string | null {
 
 export function isPointInquiryText(text: string): boolean {
   return /(เช็ก|เช็ค|ดู|ตรวจ|ยอด)?\s*(แต้ม|คะแนน|สมาชิก|บัตร|คูปอง|สิทธิ์|point|points|member|coupon|tier|reward)/i.test(text);
+}
+
+/** Member summaries are allowed only when the LINE identity has already been verified and linked. */
+export function hasVerifiedLineLink(storedLineId: string | null | undefined, senderLineId: string | null | undefined) {
+  return Boolean(storedLineId && senderLineId && storedLineId === senderLineId);
 }
 
 /** Reply using LINE's free Reply Token API (0 message quota used). */

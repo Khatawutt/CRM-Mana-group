@@ -11,7 +11,6 @@ type Initial = Partial<{
   lastName: string | null;
   nickname: string | null;
   phone: string;
-  lineId: string | null;
   email: string | null;
   birthday: string | null;
   preferredBranchId: number | null;
@@ -53,7 +52,6 @@ export function CustomerForm({
           <Field {...fp("lastName")} label="นามสกุล" />
           <Field {...fp("nickname")} label="ชื่อเล่น" />
           <Field {...fp("phone")} label="เบอร์โทรศัพท์" type="tel" required placeholder="08x-xxx-xxxx" />
-          <Field {...fp("lineId")} label="LINE ID" />
           <Field {...fp("email")} label="อีเมล" type="email" />
           <Field {...fp("birthday")} label="วันเกิด" type="date" />
           <div>

@@ -22,6 +22,7 @@ import { logAudit } from "@/lib/audit";
 import { customerCode, isValidThaiMobile, normalizePhone, toSatang } from "@/lib/format";
 import { pickTier, pointsForBill, TIER_WINDOW_DAYS } from "@/lib/membership";
 import { findByPhone } from "@/lib/customers";
+import { ensureLaunchPointsReset } from "@/lib/points-reset";
 
 export type FormState = {
   error?: string;
@@ -49,7 +50,6 @@ const customerSchema = z.object({
   lastName: z.string().max(80).nullable(),
   nickname: z.string().max(40).nullable(),
   phone: z.string().refine(isValidThaiMobile, "เบอร์โทรไม่ถูกต้อง (ตัวเลข 9–10 หลัก ขึ้นต้นด้วย 0)"),
-  lineId: z.string().max(60).nullable(),
   email: z.string().email("อีเมลไม่ถูกต้อง").nullable(),
   birthday: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
   preferredBranchId: z.coerce.number().int().positive().nullable(),
@@ -66,7 +66,6 @@ function readCustomerForm(fd: FormData) {
     lastName: blank(fd.get("lastName")),
     nickname: blank(fd.get("nickname")),
     phone: normalizePhone(String(fd.get("phone") ?? "")),
-    lineId: blank(fd.get("lineId")),
     email: blank(fd.get("email")),
     birthday: blank(fd.get("birthday")),
     preferredBranchId: blank(fd.get("preferredBranchId")),
@@ -185,6 +184,7 @@ export async function recordVisitAction(_prev: FormState, fd: FormData): Promise
   if (!branch) return { error: "ไม่พบสาขา" };
 
   const net = toSatang(v.amount);
+  await ensureLaunchPointsReset();
   let result: { points: number; upgradedTo: string | null };
   try {
     result = await db.transaction(async (tx) => {
@@ -264,6 +264,7 @@ export async function adjustPointsAction(_prev: FormState, fd: FormData): Promis
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { customerId, points, reason } = parsed.data;
 
+  await ensureLaunchPointsReset();
   const [{ balance }] = await db
     .select({ balance: sql<number>`coalesce(sum(${pointsLedger.points}), 0)` })
     .from(pointsLedger)
@@ -287,6 +288,7 @@ export async function requestAdjustPointsAction(_prev: FormState, fd: FormData):
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { customerId, points, reason } = parsed.data;
 
+  await ensureLaunchPointsReset();
   const [req] = await db
     .insert(pointAdjustmentRequests)
     .values({

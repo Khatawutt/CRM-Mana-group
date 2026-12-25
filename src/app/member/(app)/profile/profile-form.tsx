@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { memberProfileAction } from "../../actions";
 
 type Me = {
   nickname: string | null;
   birthday: string | null;
   lineId: string | null;
+  phone: string;
   email: string | null;
   favoriteMenu: string | null;
   dietaryInfo: string | null;
@@ -15,6 +16,34 @@ type Me = {
 
 export function ProfileForm({ me, branches }: { me: Me; branches: { id: number; name: string }[] }) {
   const [state, action, pending] = useActionState(memberProfileAction, null);
+  const [otpChallenge, setOtpChallenge] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpMessage, setOtpMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [linkReady, setLinkReady] = useState(false);
+
+  async function requestLinkOtp() {
+    setBusy(true); setOtpMessage("");
+    try {
+      const response = await fetch("/api/member/otp/request", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: me.phone, purpose: "link_line" }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "ส่งรหัสยืนยันไม่สำเร็จ");
+      setOtpChallenge(result.challengeId);
+      if (result.developmentOtp) setOtp(result.developmentOtp);
+    } catch (e) { setOtpMessage(e instanceof Error ? e.message : "ส่งรหัสยืนยันไม่สำเร็จ"); }
+    finally { setBusy(false); }
+  }
+
+  async function verifyAndLink() {
+    setBusy(true); setOtpMessage("");
+    try {
+      const response = await fetch("/api/member/otp/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ challengeId: otpChallenge, otp }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "รหัสยืนยันไม่ถูกต้อง");
+      setLinkReady(true);
+    } catch (e) { setOtpMessage(e instanceof Error ? e.message : "รหัสยืนยันไม่ถูกต้อง"); }
+    finally { setBusy(false); }
+  }
   return (
     <form action={action} className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
@@ -35,8 +64,13 @@ export function ProfileForm({ me, branches }: { me: Me; branches: { id: number; 
         </div>
       </div>
       <div>
-        <label className="label" htmlFor="lineId">LINE ID</label>
-        <input id="lineId" name="lineId" defaultValue={me.lineId ?? ""} className="input" />
+        <p className="label">บัญชี LINE</p>
+        <p className="mb-2 text-sm text-muted">{me.lineId ? "เชื่อมบัญชี LINE แล้ว" : "ยังไม่ได้เชื่อมบัญชี LINE"}</p>
+        {!me.lineId && (!otpChallenge ? <button type="button" className="btn-ghost w-full" disabled={busy} onClick={requestLinkOtp}>ยืนยันเบอร์โทรเพื่อเชื่อม LINE</button> : <div className="space-y-2">
+          <input aria-label="รหัส OTP" value={otp} onChange={(e) => setOtp(e.target.value)} inputMode="numeric" maxLength={6} placeholder="รหัส OTP 6 หลัก" className="input text-center font-mono tracking-[0.4em]" />
+          {linkReady ? <a href="/api/member/line?intent=link" className="btn-ghost block w-full text-center">ดำเนินการเชื่อม LINE</a> : <button type="button" className="btn-ghost w-full" disabled={busy} onClick={verifyAndLink}>{busy ? "กำลังตรวจสอบ…" : "ยืนยันรหัส OTP"}</button>}
+        </div>)}
+        {otpMessage && <p role="alert" className="mt-2 text-sm text-danger">{otpMessage}</p>}
       </div>
       <div>
         <label className="label" htmlFor="email">อีเมล</label>

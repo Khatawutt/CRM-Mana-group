@@ -2,10 +2,13 @@ import Link from "next/link";
 import { db } from "@/db";
 import { branches } from "@/db/schema";
 import { RegisterForm } from "./register-form";
+import { cookies } from "next/headers";
+import { verifyMemberTicket } from "@/lib/member-auth";
 
 // QR code at each branch can link to /member/register?branch=GARDEN (or RATCHAYOTHIN)
 export default async function MemberRegisterPage({ searchParams }: PageProps<"/member/register">) {
   const sp = await searchParams;
+  const ticket = verifyMemberTicket((await cookies()).get("mana_registration_ticket")?.value ?? "", "register");
   const all = await db.select({ id: branches.id, code: branches.code, name: branches.name }).from(branches);
   const fromQr = all.find((b) => b.code === String(sp.branch ?? "").toUpperCase());
   return (
@@ -17,8 +20,7 @@ export default async function MemberRegisterPage({ searchParams }: PageProps<"/m
       <RegisterForm
         branches={all}
         defaultBranchId={fromQr?.id ?? all[0]?.id}
-        phone={typeof sp.phone === "string" ? sp.phone : ""}
-        lineId={typeof sp.lineId === "string" ? sp.lineId : ""}
+        phone={ticket?.phone ?? ""}
       />
     </main>
   );

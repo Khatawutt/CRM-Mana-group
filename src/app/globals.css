@@ -23,34 +23,48 @@
   --font-display: var(--font-display-serif), Georgia, serif;
 }
 
+html,
+body {
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
   background: var(--color-ivory);
   color: var(--color-charcoal);
 }
 
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
 @layer components {
   .card {
-    @apply rounded-2xl border border-line bg-white/90 p-5 shadow-[0_1px_3px_rgba(16,45,37,0.04)];
+    @apply rounded-2xl border border-line bg-white/90 p-4 sm:p-5 shadow-[0_1px_3px_rgba(16,45,37,0.04)];
   }
   .label {
     @apply mb-1 block text-xs font-medium tracking-wide text-muted uppercase;
   }
   .input {
-    @apply w-full rounded-xl border border-line bg-white px-3.5 py-2 text-sm outline-none transition focus:border-champagne-700 focus:ring-2 focus:ring-champagne/40;
+    @apply w-full min-h-[42px] sm:min-h-0 touch-manipulation rounded-xl border border-line bg-white px-3.5 py-2 text-base sm:text-sm outline-none transition focus:border-champagne-700 focus:ring-2 focus:ring-champagne/40;
   }
   .btn-primary,
   .btn-accent,
   .btn-ghost {
-    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition disabled:opacity-50;
+    @apply inline-flex min-h-[42px] sm:min-h-0 touch-manipulation cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition disabled:opacity-50;
   }
   .btn-primary {
-    @apply bg-emerald text-ivory shadow-xs hover:bg-emerald-700;
+    @apply bg-emerald text-ivory shadow-xs hover:bg-emerald-700 active:scale-[0.99];
   }
   .btn-accent {
-    @apply bg-terracotta text-white shadow-xs hover:bg-terracotta-700;
+    @apply bg-terracotta text-white shadow-xs hover:bg-terracotta-700 active:scale-[0.99];
   }
   .btn-ghost {
-    @apply border border-line bg-white text-charcoal hover:border-champagne-700 hover:bg-champagne-100/40;
+    @apply border border-line bg-white text-charcoal hover:border-champagne-700 hover:bg-champagne-100/40 active:scale-[0.99];
   }
   .chip {
     @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium;

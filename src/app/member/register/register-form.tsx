@@ -1,20 +1,47 @@
 "use client";
 
-import { useActionState } from "react";
-import { isProductionMode } from "@/lib/app-mode";
+import { useActionState, useState } from "react";
 import { memberRegisterAction } from "../actions";
 
-export function RegisterForm({ branches, defaultBranchId, phone, lineId = "" }: {
+export function RegisterForm({ branches, defaultBranchId, phone }: {
   branches: { id: number; name: string }[];
   defaultBranchId?: number;
   phone: string;
-  lineId?: string;
 }) {
   const [state, action, pending] = useActionState(memberRegisterAction, null);
+  const [phoneValue, setPhoneValue] = useState(phone);
+  const [challengeId, setChallengeId] = useState("");
+  const [otp, setOtp] = useState("");
+  const [verified, setVerified] = useState(Boolean(phone));
+  const [otpError, setOtpError] = useState("");
+  const [otpBusy, setOtpBusy] = useState(false);
   const v = (k: string, d = "") => state?.values?.[k] ?? d;
+
+  async function requestCode() {
+    setOtpBusy(true); setOtpError("");
+    try {
+      const response = await fetch("/api/member/otp/request", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: phoneValue, purpose: "register" }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "ส่งรหัสยืนยันไม่สำเร็จ");
+      setChallengeId(result.challengeId);
+      if (result.developmentOtp) setOtp(result.developmentOtp);
+    } catch (e) { setOtpError(e instanceof Error ? e.message : "ส่งรหัสยืนยันไม่สำเร็จ"); }
+    finally { setOtpBusy(false); }
+  }
+
+  async function verifyCode() {
+    setOtpBusy(true); setOtpError("");
+    try {
+      const response = await fetch("/api/member/otp/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ challengeId, otp }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "รหัสยืนยันไม่ถูกต้อง");
+      setVerified(true);
+    } catch (e) { setOtpError(e instanceof Error ? e.message : "รหัสยืนยันไม่ถูกต้อง"); }
+    finally { setOtpBusy(false); }
+  }
+
   return (
     <form key={JSON.stringify(state?.values ?? null)} action={action} className="space-y-4">
-      {lineId && <input type="hidden" name="lineId" value={lineId} />}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="firstName">ชื่อ *</label>
@@ -35,8 +62,15 @@ export function RegisterForm({ branches, defaultBranchId, phone, lineId = "" }: 
       </div>
       <div>
         <label className="label" htmlFor="phone">เบอร์โทรศัพท์ *</label>
-        <input id="phone" name="phone" type="tel" inputMode="tel" required defaultValue={v("phone", phone)} placeholder="08x-xxx-xxxx" className="input" />
+        <input id="phone" name="phone" type="tel" inputMode="tel" required value={phoneValue} onChange={(e) => { setPhoneValue(e.target.value); setVerified(false); setChallengeId(""); }} placeholder="08x-xxx-xxxx" className="input" readOnly={verified} />
       </div>
+      {!verified && <div className="space-y-2">
+        {!challengeId ? <button type="button" className="btn-primary w-full" disabled={otpBusy} onClick={requestCode}>{otpBusy ? "กำลังส่งรหัส…" : "ยืนยันเบอร์ด้วย OTP"}</button> : <>
+          <input aria-label="รหัส OTP" value={otp} onChange={(e) => setOtp(e.target.value)} inputMode="numeric" maxLength={6} placeholder="รหัส OTP 6 หลัก" className="input text-center font-mono tracking-[0.4em]" />
+          <button type="button" className="btn-primary w-full" disabled={otpBusy} onClick={verifyCode}>{otpBusy ? "กำลังตรวจสอบ…" : "ยืนยันรหัส OTP"}</button>
+        </>}
+        {otpError && <p role="alert" className="text-sm text-danger">{otpError}</p>}
+      </div>}
       <div>
         <label className="label" htmlFor="preferredBranchId">สาขาที่ใช้บริการบ่อย</label>
         <select id="preferredBranchId" name="preferredBranchId" defaultValue={v("preferredBranchId", String(defaultBranchId ?? ""))} className="input">
@@ -48,14 +82,6 @@ export function RegisterForm({ branches, defaultBranchId, phone, lineId = "" }: 
         <input id="dietaryInfo" name="dietaryInfo" defaultValue={v("dietaryInfo")} placeholder="เช่น แพ้กุ้ง แพ้ถั่ว" className="input" />
         <p className="mt-1 text-[11px] text-muted">ใช้เพื่อความปลอดภัยในการเตรียมอาหารเท่านั้น</p>
       </div>
-      {!isProductionMode && (
-        <div>
-          <label className="label" htmlFor="otp">รหัส OTP</label>
-          <input id="otp" name="otp" inputMode="numeric" maxLength={6} required className="input font-mono tracking-[0.4em]" />
-          <p className="mt-1 text-[11px] text-champagne-700">โหมดทดลอง: ไม่ส่ง SMS จริง ใช้รหัส 123456</p>
-        </div>
-      )}
-
       <div className="space-y-3 rounded-xl border border-line bg-white p-4 text-sm">
         <label className="flex items-start gap-2">
           <input type="checkbox" name="privacyAck" required className="mt-1" />
@@ -68,7 +94,7 @@ export function RegisterForm({ branches, defaultBranchId, phone, lineId = "" }: 
       </div>
 
       {state?.error && <p className="text-sm text-danger">{state.error}</p>}
-      <button className="btn-primary w-full py-3" disabled={pending}>{pending ? "กำลังสมัคร…" : "สมัครสมาชิก"}</button>
+      <button className="btn-primary w-full py-3" disabled={pending || !verified}>{pending ? "กำลังสมัคร…" : "สมัครสมาชิก"}</button>
     </form>
   );
 }

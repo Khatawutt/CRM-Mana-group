@@ -11,7 +11,9 @@ import {
   jsonb,
   uniqueIndex,
   index,
+  uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const ROLES = ["owner", "bom", "supervisor", "staff"] as const;
 export type Role = (typeof ROLES)[number];
@@ -62,8 +64,40 @@ export const customers = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("customers_phone_uq").on(t.phone), index("customers_name_idx").on(t.firstName)],
+  (t) => [uniqueIndex("customers_phone_uq").on(t.phone), uniqueIndex("customers_line_id_uq").on(t.lineId).where(sql`${t.lineId} IS NOT NULL`), index("customers_name_idx").on(t.firstName)],
 );
+
+export const MEMBER_AUTH_PURPOSES = ["login", "register", "link_line"] as const;
+export const memberOtpChallenges = pgTable("member_otp_challenges", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  phone: text("phone").notNull(),
+  customerId: integer("customer_id").references(() => customers.id, { onDelete: "cascade" }),
+  purpose: text("purpose", { enum: MEMBER_AUTH_PURPOSES }).notNull(),
+  otpHmac: text("otp_hmac").notNull(),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("member_otp_phone_created_idx").on(t.phone, t.createdAt)]);
+
+export const memberAuthRateLimits = pgTable("member_auth_rate_limits", {
+  keyHmac: text("key_hmac").notNull(),
+  action: text("action").notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+  count: integer("count").notNull().default(0),
+}, (t) => [uniqueIndex("member_auth_rate_limits_key_action_window_uq").on(t.keyHmac, t.action, t.windowStartedAt)]);
+
+export const lineLoginTransactions = pgTable("line_login_transactions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  stateHmac: text("state_hmac").notNull().unique(),
+  nonceHmac: text("nonce_hmac").notNull(),
+  codeVerifierCiphertext: text("code_verifier_ciphertext").notNull(),
+  intent: text("intent", { enum: ["login", "link"] }).notNull(),
+  customerId: integer("customer_id").references(() => customers.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("line_login_transactions_expiry_idx").on(t.expiresAt)]);
 
 export const CONSENT_TYPES = ["privacy_notice", "marketing"] as const;
 
@@ -154,6 +188,22 @@ export const pointsLedger = pgTable("points_ledger", {
   branchId: integer("branch_id").references(() => branches.id),
   createdById: integer("created_by_id").references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Idempotency & audit record for campaign-wide point resets (e.g. test-phase reset on 1/1/2570).
+export const POINTS_RESET_SOURCES = ["auto", "manual", "api", "script"] as const;
+export type PointsResetSource = (typeof POINTS_RESET_SOURCES)[number];
+
+export const pointsCampaignResets = pgTable("points_campaign_resets", {
+  campaignKey: text("campaign_key").primaryKey(),
+  cutoffAt: timestamp("cutoff_at", { withTimezone: true }).notNull(),
+  triggerSource: text("trigger_source", { enum: POINTS_RESET_SOURCES }).notNull(),
+  resetMembersCount: integer("reset_members_count").notNull().default(0),
+  totalPointsCleared: integer("total_points_cleared").notNull().default(0),
+  rejectedRequestsCount: integer("rejected_requests_count").notNull().default(0),
+  triggeredById: integer("triggered_by_id").references(() => users.id),
+  executedAt: timestamp("executed_at", { withTimezone: true }).notNull().defaultNow(),
+  note: text("note"),
 });
 
 // ── Transaction ─────────────────────────────────────────────────
@@ -249,23 +299,37 @@ export const coupons = pgTable(
 export const RESERVATION_STATUSES = ["pending", "confirmed", "seated", "completed", "cancelled", "no_show"] as const;
 export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
 
+export const DEPOSIT_STATUSES = ["none", "pending_verify", "paid"] as const;
+export type DepositStatus = (typeof DEPOSIT_STATUSES)[number];
+
 export const reservations = pgTable(
   "reservations",
   {
     id: serial("id").primaryKey(),
     customerId: integer("customer_id").references(() => customers.id),
     branchId: integer("branch_id").notNull().references(() => branches.id),
+    externalCode: text("external_code"),
     guestName: text("guest_name").notNull(),
     phone: text("phone").notNull(),
     partySize: integer("party_size").notNull(),
     reservedFor: timestamp("reserved_for", { withTimezone: true }).notNull(),
+    timeSlot: text("time_slot"),
+    seatingZone: text("seating_zone"),
+    tableNo: text("table_no"),
+    depositStatus: text("deposit_status", { enum: DEPOSIT_STATUSES }).notNull().default("none"),
+    depositAmountSatang: integer("deposit_amount_satang").notNull().default(0),
     status: text("status", { enum: RESERVATION_STATUSES }).notNull().default("confirmed"),
     source: text("source").notNull().default("phone"), // phone / walk-in / web / line / store-bot
     note: text("note"),
+    lineNotifiedAt: timestamp("line_notified_at", { withTimezone: true }),
     createdById: integer("created_by_id").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("reservations_branch_date_idx").on(t.branchId, t.reservedFor)],
+  (t) => [
+    index("reservations_branch_date_idx").on(t.branchId, t.reservedFor),
+    uniqueIndex("reservations_branch_external_code_uq").on(t.branchId, t.externalCode).where(sql`${t.externalCode} IS NOT NULL`),
+    index("reservations_phone_status_idx").on(t.phone, t.status),
+  ],
 );
 
 // ── Catering & Corporate Events (CRM-06) ────────────────────────
@@ -395,4 +459,41 @@ export const integrationEvents = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("integration_events_source_idx").on(t.source, t.createdAt)],
+);
+
+export const KDS_EVENT_TYPES = ["booking", "hotel_order", "cookie_order"] as const;
+export type KdsEventType = (typeof KDS_EVENT_TYPES)[number];
+export const KDS_QUEUE_STATUSES = ["new", "acknowledged", "preparing", "ready", "done", "cancelled"] as const;
+export type KdsQueueStatus = (typeof KDS_QUEUE_STATUSES)[number];
+
+// Unified operational queue. Keep customer contact and payment evidence out of this table.
+export const kdsQueueEvents = pgTable(
+  "kds_queue_events",
+  {
+    id: serial("id").primaryKey(),
+    eventType: text("event_type", { enum: KDS_EVENT_TYPES }).notNull(),
+    source: text("source").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    branchId: integer("branch_id").notNull().references(() => branches.id),
+    externalId: text("external_id"),
+    displayName: text("display_name").notNull(),
+    room: text("room"),
+    partySize: integer("party_size"),
+    pickupDate: date("pickup_date"),
+    pickupSlot: text("pickup_slot"),
+    items: jsonb("items").$type<unknown[]>().notNull().default([]),
+    paymentStatus: text("payment_status"),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull(),
+    note: text("note"),
+    status: text("status", { enum: KDS_QUEUE_STATUSES }).notNull().default("new"),
+    acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("kds_queue_events_source_idempotency_uq").on(t.source, t.idempotencyKey),
+    index("kds_queue_events_branch_status_created_idx").on(t.branchId, t.status, t.createdAt),
+  ],
 );

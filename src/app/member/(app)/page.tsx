@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/member-session";
 import { getMemberOverview, memberQrSvg } from "@/lib/member-data";
 import { formatBaht, formatDate } from "@/lib/format";
+import { isPointsTestPhase } from "@/lib/points-campaign";
+import { PointsCampaignBanner } from "@/components/points-campaign-banner";
 
 const CARD_STYLE: Record<string, string> = {
   LAVENDER: "from-white to-[#e7e7e4] text-emerald ring-1 ring-line",
@@ -17,6 +19,7 @@ export default async function MemberHome({ searchParams }: PageProps<"/member">)
   if (!d) notFound();
   const qr = await memberQrSvg(me.code);
   const greeting = me.nickname || me.firstName;
+  const testingPoints = isPointsTestPhase();
 
   return (
     <main className="px-5 pt-6">
@@ -37,7 +40,9 @@ export default async function MemberHome({ searchParams }: PageProps<"/member">)
             <p className="text-[11px] opacity-75">{d.current.subtitle}</p>
           </div>
           <div className="text-right">
-            <p className="text-[10px] tracking-widest opacity-75">POINTS</p>
+            <p className="text-[10px] tracking-widest opacity-75">
+              {testingPoints ? "POINTS · ทดสอบ" : "POINTS"}
+            </p>
             <p className="font-display text-3xl leading-none">{d.stats.points.toLocaleString()}</p>
           </div>
         </div>
@@ -49,6 +54,8 @@ export default async function MemberHome({ searchParams }: PageProps<"/member">)
           <p className="text-[10px] opacity-70">สมาชิกตั้งแต่ {formatDate(d.membership?.joinedAt ?? me.createdAt)}</p>
         </div>
       </section>
+
+      <PointsCampaignBanner variant="member" className="mt-4" />
 
       {/* Active Coupons Banner (Lifestyle Club highlight) */}
       {d.activeCoupons.length > 0 && (

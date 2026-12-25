@@ -12,9 +12,19 @@ export const metadata: Metadata = {
     ? "Customer Intelligence & Privilege — MANA Group"
     : "Customer Intelligence & Privilege — MANA Group (development build, demo data)",
   robots: { index: false, follow: false },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "MANA CRM",
+  },
 };
 
-export const viewport: Viewport = { themeColor: "#102D25", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = {
+  themeColor: "#102D25",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

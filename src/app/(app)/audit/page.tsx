@@ -19,6 +19,7 @@ const API_ENDPOINTS = [
   { method: "PATCH", path: "/api/v1/customers/:id", desc: "อัปเดตข้อมูลลูกค้า" },
   { method: "POST", path: "/api/v1/transactions", desc: "รับข้อมูลบิลจาก POS (กันซ้ำ + สะสมแต้มอัตโนมัติ)" },
   { method: "POST", path: "/api/v1/points/redeem", desc: "แลกแต้มรับสิทธิพิเศษ (รองรับ idempotencyKey)" },
+  { method: "POST", path: "/api/v1/points/reset-campaign", desc: "ตรวจสถานะ / รีเซ็ตแต้มช่วงทดสอบเป็น 0 สำหรับเริ่มแคมเปญ 1/1/2570" },
   { method: "POST", path: "/api/v1/reservations", desc: "รับข้อมูลการจองโต๊ะจากเว็บ / Store Bot" },
   { method: "POST", path: "/api/v1/events/leads", desc: "บันทึกลีดลูกค้าองค์กรและงานจัดเลี้ยง" },
   { method: "GET", path: "/api/v1/dashboard", desc: "ดึงสรุป KPI สำหรับ MANA Command Center" },

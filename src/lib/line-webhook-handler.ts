@@ -7,12 +7,14 @@ import { verifyApiKey, verifyLineSignature } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { logIntegrationEvent } from "@/lib/integration-events";
 import {
-  extractThaiPhoneFromText,
   getLineBranchConfig,
+  hasVerifiedLineLink,
   isPointInquiryText,
   replyLineText,
   type LineBranchSlug,
 } from "@/lib/line";
+import { getPointsCampaignNotice } from "@/lib/points-campaign";
+import { ensureLaunchPointsReset } from "@/lib/points-reset";
 
 const lineWebhookSchema = z.object({
   destination: z.string().optional(),
@@ -31,6 +33,7 @@ const lineWebhookSchema = z.object({
 });
 
 async function getMemberSnapshot(whereClause: ReturnType<typeof eq>) {
+  await ensureLaunchPointsReset();
   const [c] = await db
     .select({
       id: customers.id,
@@ -74,12 +77,14 @@ function formatMemberSummary(
   appUrl: string,
   note?: string,
 ) {
+  const campaignNotice = getPointsCampaignNotice();
   const lines = [
     ...(note ? [note] : []),
     `คุณ${member.firstName} (${member.code})`,
     `ระดับสมาชิก: ${member.tierName}`,
-    `แต้มสะสมคงเหลือ: ${member.points.toLocaleString()} แต้ม`,
+    `แต้มสะสมคงเหลือ: ${member.points.toLocaleString()} แต้ม${campaignNotice ? " (ช่วงทดสอบ)" : ""}`,
     `คูปองที่ใช้ได้: ${member.activeCoupons} ใบ`,
+    ...(campaignNotice ? [campaignNotice.lineNotice] : []),
     `ดูบัตรสมาชิกและแลกสิทธิ์: ${appUrl}/member/login`,
   ];
   return lines.join("\n");
@@ -87,8 +92,8 @@ function formatMemberSummary(
 
 export async function handleLineWebhook(request: Request, slug: LineBranchSlug | null) {
   const cfg = slug ? getLineBranchConfig(slug) : null;
-  const channelSecret = cfg?.channelSecret ?? process.env.LINE_CHANNEL_SECRET;
-  const accessToken = cfg?.channelAccessToken ?? process.env.LINE_CHANNEL_ACCESS_TOKEN;
+  const channelSecret = slug ? cfg?.channelSecret : process.env.LINE_CHANNEL_SECRET;
+  const accessToken = slug ? cfg?.channelAccessToken : process.env.LINE_CHANNEL_ACCESS_TOKEN;
   const branchCode = cfg?.branchCode ?? "GARDEN";
   const branchLabel = cfg?.branchName ?? "MANA Group";
 
@@ -145,38 +150,23 @@ export async function handleLineWebhook(request: Request, slug: LineBranchSlug |
     let replyMessage: string | null = null;
 
     if (ev.type === "follow") {
-      const regUrl = `${appUrl}/member/register?branch=${branchCode}${userId ? `&lineId=${encodeURIComponent(userId)}` : ""}`;
+      const regUrl = `${appUrl}/member/register?branch=${branchCode}`;
+      const campaignNotice = getPointsCampaignNotice();
       replyMessage = [
         `ยินดีต้อนรับสู่ ${branchLabel} ค่ะ/ครับ`,
         `• สมัครสมาชิกฟรี: ${regUrl}`,
-        `• สมาชิกเดิม: พิมพ์ "เบอร์โทรศัพท์" ของคุณในแชทนี้เพื่อเชื่อมบัญชีและเช็กแต้มได้ทันทีค่ะ/ครับ`,
+        `• สมาชิกเดิม: เข้าสู่ระบบบนเว็บไซต์เพื่อยืนยันเบอร์โทรและเชื่อมบัญชี LINE`,
+        ...(campaignNotice ? [`• ${campaignNotice.lineNotice}`] : []),
       ].join("\n");
     } else if (ev.type === "message" && text) {
-      const phone = extractThaiPhoneFromText(text);
-      if (phone) {
-        const member = await getMemberSnapshot(eq(customers.phone, phone));
-        if (member) {
-          if (userId && !member.lineId) {
-            await db.update(customers).set({ lineId: userId, updatedAt: new Date() }).where(eq(customers.id, member.id));
-            summary += ` · linked ${member.code}`;
-            replyMessage = formatMemberSummary(member, appUrl, "เชื่อมบัญชี LINE กับสมาชิกเรียบร้อยแล้วค่ะ/ครับ");
-          } else if (userId && member.lineId === userId) {
-            replyMessage = formatMemberSummary(member, appUrl);
-          } else {
-            replyMessage = formatMemberSummary(member, appUrl);
-          }
-        } else {
-          const regUrl = `${appUrl}/member/register?branch=${branchCode}&phone=${encodeURIComponent(phone)}${userId ? `&lineId=${encodeURIComponent(userId)}` : ""}`;
-          replyMessage = `ยังไม่พบสมาชิกที่ใช้เบอร์ ${phone}\nสมัครสมาชิกฟรีได้ที่: ${regUrl}`;
-        }
-      } else if (isPointInquiryText(text)) {
+      if (isPointInquiryText(text)) {
         const linked = userId ? await getMemberSnapshot(eq(customers.lineId, userId)) : null;
-        if (linked) {
+        if (linked && hasVerifiedLineLink(linked.lineId, userId)) {
           replyMessage = formatMemberSummary(linked, appUrl);
         } else {
-          const regUrl = `${appUrl}/member/register?branch=${branchCode}${userId ? `&lineId=${encodeURIComponent(userId)}` : ""}`;
+          const regUrl = `${appUrl}/member/register?branch=${branchCode}`;
           replyMessage = [
-            "กรุณาพิมพ์เบอร์โทรศัพท์ที่สมัครสมาชิกไว้ในแชทนี้ เพื่อเช็กแต้มและเชื่อมบัญชี LINE ค่ะ/ครับ",
+            "กรุณาเข้าสู่ระบบบนเว็บไซต์และยืนยันเบอร์โทรศัพท์เพื่อเชื่อมบัญชี LINE และดูข้อมูลสมาชิกค่ะ/ครับ",
             `หากยังไม่เป็นสมาชิก สมัครได้ที่: ${regUrl}`,
           ].join("\n");
         }
