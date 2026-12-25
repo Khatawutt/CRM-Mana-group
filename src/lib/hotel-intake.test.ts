@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeHotelIntakePause, parseHotelIntake } from "./hotel-intake";
+import { DEFAULT_HOTEL_INTAKE_REASONS, describeHotelIntakePause, parseHotelIntake } from "./hotel-intake";
 import { normalizeLegacyOrders } from "./kds-legacy";
 
 const closedAt = "2026-12-24T07:00:00.000Z"; // 14:00 Bangkok
@@ -17,6 +17,16 @@ describe("hotel intake switch", () => {
     expect(parseHotelIntake(undefined)).toBeNull();
     expect(parseHotelIntake({})).toBeNull();
     expect(parseHotelIntake({ open: "false" })).toBeNull();
+  });
+
+  it("falls back to default reasonOptions when Apps Script returns an empty or missing list", () => {
+    expect(parseHotelIntake({ open: true, reasonOptions: [] })?.reasonOptions).toEqual([...DEFAULT_HOTEL_INTAKE_REASONS]);
+    expect(parseHotelIntake({ open: true, reasonOptions: ["  ", ""] })?.reasonOptions).toEqual([...DEFAULT_HOTEL_INTAKE_REASONS]);
+    expect(parseHotelIntake({ open: true })?.reasonOptions).toEqual([...DEFAULT_HOTEL_INTAKE_REASONS]);
+    expect(parseHotelIntake({ open: true, reasonOptions: [" ครัวแน่น ", "อื่นๆ"] })?.reasonOptions).toEqual([
+      "ครัวแน่น",
+      "อื่นๆ",
+    ]);
   });
 
   it("describes a pause with who, why and the remaining grace", () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { describeHotelIntakePause, type HotelIntakeState } from "@/lib/hotel-intake";
+import { DEFAULT_HOTEL_INTAKE_REASONS, describeHotelIntakePause, type HotelIntakeState } from "@/lib/hotel-intake";
 import styles from "./kds.module.css";
 
 const OTHER_REASON = "อื่นๆ";
@@ -81,6 +81,7 @@ export function HotelIntakeModal({
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const options = reasonOptions.length > 0 ? reasonOptions : DEFAULT_HOTEL_INTAKE_REASONS;
 
   const close = () => {
     if (!busy) onClose();
@@ -119,7 +120,7 @@ export function HotelIntakeModal({
               {opening ? "เปิดรับออเดอร์โรงแรม" : "ปิดรับออเดอร์โรงแรม"}
             </h2>
           </div>
-          <button type="button" className={styles.toolBtn} onClick={close} aria-label="ปิดหน้าต่าง">
+          <button type="button" disabled={busy} className={styles.toolBtn} onClick={close} aria-label="ปิดหน้าต่าง">
             ✕
           </button>
         </div>
@@ -150,7 +151,7 @@ export function HotelIntakeModal({
                   onChange={(e) => setPicked(e.target.value)}
                 >
                   <option value="">-- เลือกเหตุผล --</option>
-                  {reasonOptions.map((r) => (
+                  {options.map((r) => (
                     <option key={r} value={r}>
                       {r}
                     </option>
@@ -191,7 +192,7 @@ export function HotelIntakeModal({
         </div>
 
         <div className={styles.modalFoot}>
-          <button type="button" className={`${styles.btn} ${styles.btnPrint}`} onClick={close}>
+          <button type="button" disabled={busy} className={`${styles.btn} ${styles.btnPrint}`} onClick={close}>
             กลับ
           </button>
           <button

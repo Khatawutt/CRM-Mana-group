@@ -9,18 +9,29 @@ export type HotelIntakeState = {
   reasonOptions: string[];
 };
 
+export const DEFAULT_HOTEL_INTAKE_REASONS = [
+  "ครัวแน่น / ออเดอร์ล้น",
+  "วัตถุดิบ / เมนูหมด",
+  "พนักงานไม่พอ",
+  "อุปกรณ์ครัวขัดข้อง",
+  "อื่นๆ",
+] as const;
+
 /** null = Apps Script ที่เชื่อมอยู่ยังเป็นรุ่นที่ไม่มีปุ่มนี้ หน้าจอต้องซ่อนปุ่ม */
 export function parseHotelIntake(raw: unknown): HotelIntakeState | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
   if (typeof o.open !== "boolean") return null;
+  const rawReasons = Array.isArray(o.reasonOptions)
+    ? o.reasonOptions.map((r) => String(r).trim()).filter(Boolean)
+    : [];
   return {
     open: o.open,
     closedAt: String(o.closedAt ?? ""),
     graceEndsAt: String(o.graceEndsAt ?? ""),
     reason: String(o.reason ?? ""),
     by: String(o.by ?? ""),
-    reasonOptions: Array.isArray(o.reasonOptions) ? o.reasonOptions.map((r) => String(r)) : [],
+    reasonOptions: rawReasons.length > 0 ? rawReasons : [...DEFAULT_HOTEL_INTAKE_REASONS],
   };
 }
 

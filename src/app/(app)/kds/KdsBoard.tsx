@@ -359,6 +359,7 @@ export function KdsBoard({
   const incomingOpenRef = useRef(false);
   const supCancelOpenRef = useRef(false);
   const intakeModalOpenRef = useRef(false);
+  const intakeBusyRef = useRef(false);
   // เพิ่มทุกครั้งที่กดสำเร็จหรือเปลี่ยนสาขา คำตอบ poll ที่ถามไว้ก่อนหน้าจะไม่มาทับสถานะใหม่
   const intakeRevisionRef = useRef(0);
 
@@ -688,17 +689,20 @@ export function KdsBoard({
   );
 
   const openIntakeModal = () => {
-    if (!canManage || !hotelIntake) return;
+    if (!canManage || !hotelIntake || intakeBusyRef.current) return;
     intakeModalOpenRef.current = true;
     setIntakeModal(!hotelIntake.open);
   };
 
   const closeIntakeModal = () => {
+    if (intakeBusyRef.current) return;
     intakeModalOpenRef.current = false;
     setIntakeModal(null);
   };
 
   const submitHotelIntake = async (input: { open: boolean; reason: string; supervisorCode: string }) => {
+    if (intakeBusyRef.current) return null;
+    intakeBusyRef.current = true;
     try {
       const csrf = await ensureCsrfToken();
       const res = await fetch("/api/kds/legacy/orders", {
@@ -710,11 +714,14 @@ export function KdsBoard({
       if (!res.ok) return data.error || "บันทึกไม่สำเร็จ";
       intakeRevisionRef.current += 1;
       setHotelIntake(data.hotelIntake ?? null);
+      intakeBusyRef.current = false;
       closeIntakeModal();
       showToast(input.open ? "✓ เปิดรับออเดอร์โรงแรมแล้ว" : "✓ ปิดรับออเดอร์โรงแรมแล้ว");
       return null;
     } catch {
       return "เชื่อมต่อระบบออเดอร์ไม่ได้ กรุณาดูสถานะบนปุ่มอีกครั้งก่อนกดซ้ำ";
+    } finally {
+      intakeBusyRef.current = false;
     }
   };
 
@@ -763,8 +770,10 @@ export function KdsBoard({
         setSupCancelOrder(null);
         supCancelOpenRef.current = false;
         setSupCode("");
-        intakeModalOpenRef.current = false;
-        setIntakeModal(null);
+        if (!intakeBusyRef.current) {
+          intakeModalOpenRef.current = false;
+          setIntakeModal(null);
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -1388,6 +1397,33 @@ export function KdsBoard({
 
   const activeIncomingOrder =
     incomingOpen && incomingIndex >= 0 ? unconfirmedLegacyOrders[incomingIndex] : null;
+
+  const stepIncomingModal = (delta: number) => {
+    if (unconfirmedLegacyOrders.length <= 1) return;
+    const nextIdx = (incomingIndex + delta + unconfirmedLegacyOrders.length) % unconfirmedLegacyOrders.length;
+    openIncomingForOrder(unconfirmedLegacyOrders[nextIdx]);
+  };
+
+  const minimizeIncomingModal = () => {
+    for (const o of unconfirmedLegacyOrders) dismissedKeysRef.current.add(legacyOrderKey(o));
+    setIncomingOpen(false);
+    incomingOpenRef.current = false;
+  };
+
+  const inc = useMemo(() => {
+    if (!activeIncomingOrder) return null;
+    const ord = activeIncomingOrder;
+    const isRes = ord.source === "RESERVATION";
+    const fields = isRes ? extractBookingDisplayFields(ord) : null;
+    const { room, guest } = splitRoom(ord.room);
+    const placed = parseLegacyTime(ord.createdAt || ord.timestamp || ord.time);
+    const mins = elapsedMinutesFromDate(placed, nowMs);
+    const previewUrl = driveSlipPreviewUrl(ord.slip);
+    const modalItems = isRes
+      ? legacyDisplayItems(ord).filter((it) => !isReservationSummaryItemName(it.name))
+      : legacyDisplayItems(ord);
+    return { ord, isRes, fields, room, guest, mins, previewUrl, modalItems };
+  }, [activeIncomingOrder, nowMs]);
 
   const stats = useMemo(() => {
     const activeUnified = events.filter((e) => e.status !== "done" && e.status !== "cancelled");
@@ -2549,315 +2585,290 @@ export function KdsBoard({
       )}
 
       {/* Confirmation Modal (หน้าต่างยืนยันรับคิว) */}
-      {activeIncomingOrder && (() => {
-        const ord = activeIncomingOrder;
-        const isRes = ord.source === "RESERVATION";
-        const fields = isRes ? extractBookingDisplayFields(ord) : null;
-        const { room, guest } = splitRoom(ord.room);
-        const placed = parseLegacyTime(ord.createdAt || ord.timestamp || ord.time);
-        const mins = elapsedMinutesFromDate(placed, nowMs);
-        const previewUrl = driveSlipPreviewUrl(ord.slip);
-        const modalItems = isRes
-          ? legacyDisplayItems(ord).filter((it) => !isReservationSummaryItemName(it.name))
-          : legacyDisplayItems(ord);
-
-        const stepModal = (delta: number) => {
-          if (unconfirmedLegacyOrders.length <= 1) return;
-          const nextIdx = (incomingIndex + delta + unconfirmedLegacyOrders.length) % unconfirmedLegacyOrders.length;
-          openIncomingForOrder(unconfirmedLegacyOrders[nextIdx]);
-        };
-
-        const minimizeModal = () => {
-          for (const o of unconfirmedLegacyOrders) dismissedKeysRef.current.add(legacyOrderKey(o));
-          setIncomingOpen(false);
-          incomingOpenRef.current = false;
-        };
-
-        return (
-          <div className={styles.modalBackdrop}>
-            <div className={`${styles.modalCard} ${alarmActive ? styles.cardAlarm : ""}`}>
-              {alarmActive && (
-                <div className={styles.incAlarmStrip}>
-                  <span>🚨 แจ้งเตือนฉุกเฉิน! มีรายการรอยืนยันเกิน 5 นาที</span>
-                  <span>เหลือ {alarmLeftSec}s</span>
-                </div>
-              )}
-              <div className={styles.modalHead}>
-                <div>
-                  <div className={styles.badgeRow}>
+      {inc && (
+        <div className={styles.modalBackdrop}>
+          <div className={`${styles.modalCard} ${alarmActive ? styles.cardAlarm : ""}`}>
+            {alarmActive && (
+              <div className={styles.incAlarmStrip}>
+                <span>🚨 แจ้งเตือนฉุกเฉิน! มีรายการรอยืนยันเกิน 5 นาที</span>
+                <span>เหลือ {alarmLeftSec}s</span>
+              </div>
+            )}
+            <div className={styles.modalHead}>
+              <div>
+                <div className={styles.badgeRow}>
+                  <span
+                    className={`${styles.badge} ${
+                      inc.isRes
+                        ? styles.badgeBooking
+                        : inc.ord.source === "COOKIE"
+                          ? styles.badgeCookie
+                          : inc.ord.source === "HOTEL"
+                            ? styles.badgeHotel
+                            : styles.badgeStatus
+                    }`}
+                  >
+                    {inc.isRes
+                      ? "📅 จองคิว / จองโต๊ะ · รัชโยธิน"
+                      : inc.ord.source === "COOKIE"
+                        ? "🍪 ออเดอร์คุกกี้ (Cookie Orders)"
+                        : inc.ord.source === "HOTEL"
+                          ? "🏨 ออเดอร์โรงแรม (In-Room)"
+                          : `📦 ${inc.ord.sheetName || inc.ord.source}`}
+                  </span>
+                  {inc.ord.paidBeforePause && (
+                    <span className={`${styles.badge} ${styles.badgePaidEarly}`}>💳 จ่ายก่อนปิดรับ</span>
+                  )}
+                  {inc.mins != null && (
                     <span
-                      className={`${styles.badge} ${
-                        isRes
-                          ? styles.badgeBooking
-                          : ord.source === "COOKIE"
-                            ? styles.badgeCookie
-                            : ord.source === "HOTEL"
-                              ? styles.badgeHotel
-                              : styles.badgeStatus
+                      className={`${styles.timer} ${
+                        inc.mins >= UNCONFIRMED_ALARM_MINUTES ? styles.timerLate : inc.mins >= 10 ? styles.timerWarn : ""
                       }`}
                     >
-                      {isRes
-                        ? "📅 จองคิว / จองโต๊ะ · รัชโยธิน"
-                        : ord.source === "COOKIE"
-                          ? "🍪 ออเดอร์คุกกี้ (Cookie Orders)"
-                          : ord.source === "HOTEL"
-                            ? "🏨 ออเดอร์โรงแรม (In-Room)"
-                            : `📦 ${ord.sheetName || ord.source}`}
+                      รอ {inc.mins} นาที
                     </span>
-                    {ord.paidBeforePause && (
-                      <span className={`${styles.badge} ${styles.badgePaidEarly}`}>💳 จ่ายก่อนปิดรับ</span>
-                    )}
-                    {mins != null && (
-                      <span
-                        className={`${styles.timer} ${
-                          mins >= UNCONFIRMED_ALARM_MINUTES ? styles.timerLate : mins >= 10 ? styles.timerWarn : ""
-                        }`}
-                      >
-                        รอ {mins} นาที
-                      </span>
-                    )}
-                  </div>
-                  <h2 className={styles.modalTitle} style={{ marginTop: 6 }}>
-                    {isRes
-                      ? `ยืนยันรับคิวจอง ${ord.bookingMeta?.bookingCode || room}`
-                      : `ยืนยันรับคิวออเดอร์ห้อง ${room}`}
-                  </h2>
-                  <p className={styles.modalSub}>
-                    เวลาส่งคำสั่ง {ord.time || ord.timestamp || "-"}
-                    {ord.orderId ? ` · #${ord.orderId}` : ""}
-                  </p>
-                  {unconfirmedLegacyOrders.length > 1 && (
-                    <div className={styles.incNav}>
-                      <button type="button" className={styles.incNavBtn} onClick={() => stepModal(-1)}>
-                        ‹ ก่อนหน้า
-                      </button>
-                      <span style={{ fontSize: 12, color: "#7c817f", fontWeight: 600 }}>
-                        รอยืนยัน {incomingIndex + 1} / {unconfirmedLegacyOrders.length}
-                      </span>
-                      <button type="button" className={styles.incNavBtn} onClick={() => stepModal(1)}>
-                        ถัดไป ›
-                      </button>
-                    </div>
                   )}
                 </div>
-                <button type="button" className={styles.toolBtn} onClick={minimizeModal} title="พับหน้าต่างไว้ก่อน">
-                  ✕
-                </button>
+                <h2 className={styles.modalTitle} style={{ marginTop: 6 }}>
+                  {inc.isRes
+                    ? `ยืนยันรับคิวจอง ${inc.ord.bookingMeta?.bookingCode || inc.room}`
+                    : `ยืนยันรับคิวออเดอร์ห้อง ${inc.room}`}
+                </h2>
+                <p className={styles.modalSub}>
+                  เวลาส่งคำสั่ง {inc.ord.time || inc.ord.timestamp || "-"}
+                  {inc.ord.orderId ? ` · #${inc.ord.orderId}` : ""}
+                </p>
+                {unconfirmedLegacyOrders.length > 1 && (
+                  <div className={styles.incNav}>
+                    <button type="button" className={styles.incNavBtn} onClick={() => stepIncomingModal(-1)}>
+                      ‹ ก่อนหน้า
+                    </button>
+                    <span style={{ fontSize: 12, color: "#7c817f", fontWeight: 600 }}>
+                      รอยืนยัน {incomingIndex + 1} / {unconfirmedLegacyOrders.length}
+                    </span>
+                    <button type="button" className={styles.incNavBtn} onClick={() => stepIncomingModal(1)}>
+                      ถัดไป ›
+                    </button>
+                  </div>
+                )}
               </div>
+              <button type="button" className={styles.toolBtn} onClick={minimizeIncomingModal} title="พับหน้าต่างไว้ก่อน">
+                ✕
+              </button>
+            </div>
 
-              <div className={styles.modalBody}>
-                {incomingError && <div className={styles.alert} style={{ marginBottom: 0 }}>⚠️ {incomingError}</div>}
+            <div className={styles.modalBody}>
+              {incomingError && <div className={styles.alert} style={{ marginBottom: 0 }}>⚠️ {incomingError}</div>}
 
-                {isRes && fields ? (
-                  <div className={styles.incInfoGrid}>
+              {inc.isRes && inc.fields ? (
+                <div className={styles.incInfoGrid}>
+                  <div className={styles.incInfoCell}>
+                    <span className={styles.incInfoLabel}>1. ชื่อผู้จอง</span>
+                    <strong>{inc.fields.guestName}</strong>
+                  </div>
+                  <div className={styles.incInfoCell}>
+                    <span className={styles.incInfoLabel}>2. เบอร์โทรศัพท์</span>
+                    <strong>{inc.fields.phone}</strong>
+                  </div>
+                  <div className={styles.incInfoCell}>
+                    <span className={styles.incInfoLabel}>3. วันที่ และ เวลาจอง</span>
+                    <strong>{inc.fields.dateTime}</strong>
+                  </div>
+                  <div className={styles.incInfoCell}>
+                    <span className={styles.incInfoLabel}>4. การสั่งอาหารล่วงหน้า</span>
+                    <strong>{inc.fields.preorderLabel}</strong>
+                  </div>
+                  {inc.fields.guests && (
                     <div className={styles.incInfoCell}>
-                      <span className={styles.incInfoLabel}>1. ชื่อผู้จอง</span>
-                      <strong>{fields.guestName}</strong>
-                    </div>
-                    <div className={styles.incInfoCell}>
-                      <span className={styles.incInfoLabel}>2. เบอร์โทรศัพท์</span>
-                      <strong>{fields.phone}</strong>
-                    </div>
-                    <div className={styles.incInfoCell}>
-                      <span className={styles.incInfoLabel}>3. วันที่ และ เวลาจอง</span>
-                      <strong>{fields.dateTime}</strong>
-                    </div>
-                    <div className={styles.incInfoCell}>
-                      <span className={styles.incInfoLabel}>4. การสั่งอาหารล่วงหน้า</span>
-                      <strong>{fields.preorderLabel}</strong>
-                    </div>
-                    {fields.guests && (
-                      <div className={styles.incInfoCell}>
-                        <span className={styles.incInfoLabel}>จำนวนผู้เข้าใช้บริการ</span>
-                        <strong>
-                          {fields.guests} ท่าน ({fields.tables || 1} โต๊ะ{fields.zone ? ` · ${fields.zone}` : ""})
-                        </strong>
-                      </div>
-                    )}
-                    <div className={styles.incInfoCell}>
-                      <span className={styles.incInfoLabel}>มัดจำ / ขั้นต่ำ</span>
+                      <span className={styles.incInfoLabel}>จำนวนผู้เข้าใช้บริการ</span>
                       <strong>
-                        {fields.hasPreorder
-                          ? `มัดจำ ฿${formatMoney(fields.depositAmount)}${fields.reference ? ` (${fields.reference})` : ""}`
-                          : `ชำระที่ร้าน (ขั้นต่ำ ฿${formatMoney(fields.minSpend)})`}
+                        {inc.fields.guests} ท่าน ({inc.fields.tables || 1} โต๊ะ{inc.fields.zone ? ` · ${inc.fields.zone}` : ""})
                       </strong>
                     </div>
-                    {fields.special && (
-                      <div className={styles.incInfoCell} style={{ gridColumn: "1 / -1" }}>
-                        <span className={styles.incInfoLabel}>ความต้องการพิเศษ</span>
-                        <strong>{fields.special}</strong>
-                      </div>
-                    )}
+                  )}
+                  <div className={styles.incInfoCell}>
+                    <span className={styles.incInfoLabel}>มัดจำ / ขั้นต่ำ</span>
+                    <strong>
+                      {inc.fields.hasPreorder
+                        ? `มัดจำ ฿${formatMoney(inc.fields.depositAmount)}${inc.fields.reference ? ` (${inc.fields.reference})` : ""}`
+                        : `ชำระที่ร้าน (ขั้นต่ำ ฿${formatMoney(inc.fields.minSpend)})`}
+                    </strong>
                   </div>
-                ) : (
-                  <div className={styles.incInfoGrid}>
-                    <div className={styles.incInfoCell}>
-                      <span className={styles.incInfoLabel}>ห้องพัก</span>
-                      <strong>{room}</strong>
+                  {inc.fields.special && (
+                    <div className={styles.incInfoCell} style={{ gridColumn: "1 / -1" }}>
+                      <span className={styles.incInfoLabel}>ความต้องการพิเศษ</span>
+                      <strong>{inc.fields.special}</strong>
                     </div>
-                    <div className={styles.incInfoCell}>
-                      <span className={styles.incInfoLabel}>ชื่อผู้เข้าพัก</span>
-                      <strong>{ord.name || guest || "-"}</strong>
-                    </div>
-                    {ord.phone && (
-                      <div className={styles.incInfoCell}>
-                        <span className={styles.incInfoLabel}>เบอร์โทร</span>
-                        <strong>{ord.phone}</strong>
-                      </div>
-                    )}
-                    <div className={styles.incInfoCell}>
-                      <span className={styles.incInfoLabel}>ช่องทางชำระเงิน</span>
-                      <strong>{ord.payment || "-"}</strong>
-                    </div>
-                  </div>
-                )}
-
-                {ord.slip && (
-                  <div className={styles.incSlipBox}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                      <strong style={{ fontSize: 13 }}>🧾 สลิปการโอนเงินที่แนบมา</strong>
-                      <a
-                        href={ord.slip}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`${styles.badge} ${styles.badgeSlip}`}
-                      >
-                        เปิดดูสลิปเต็มจอ ↗
-                      </a>
-                    </div>
-                    {previewUrl && (
-                      <iframe className={styles.incSlipFrame} src={previewUrl} title="พรีวิวสลิปโอนเงิน" loading="lazy" />
-                    )}
-                  </div>
-                )}
-
-                <div className={styles.incItemsBox}>
-                  {modalItems.length === 0 ? (
-                    <div className={styles.itemRow} style={{ fontSize: 13, color: "#7c817f" }}>
-                      {isRes ? "จองโต๊ะอย่างเดียว — ไม่มีรายการอาหารล่วงหน้า" : "ไม่พบรายการ"}
-                    </div>
-                  ) : (
-                    modalItems.map((it) => {
-                      const p = splitItemName(it.name);
-                      return (
-                        <div key={it.index} className={styles.itemRow}>
-                          <div>
-                            <div className={styles.itemName}>
-                              {p.main}
-                              {p.english && <span className={styles.itemEn}>{p.english}</span>}
-                            </div>
-                            {p.note && <div className={styles.itemNote}>✎ {p.note}</div>}
-                          </div>
-                          {it.quantity && <span className={styles.qty}>×{it.quantity}</span>}
-                        </div>
-                      );
-                    })
                   )}
                 </div>
-
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                  <span style={{ fontSize: 13, color: "#7c817f" }}>
-                    {isRes && fields && !fields.hasPreorder
-                      ? `ยอดขั้นต่ำที่ร้าน ฿${formatMoney(fields.minSpend)}`
-                      : "ยอดรวมออเดอร์"}
-                  </span>
-                  <span className={styles.price}>฿{formatMoney(ord.price)}</span>
+              ) : (
+                <div className={styles.incInfoGrid}>
+                  <div className={styles.incInfoCell}>
+                    <span className={styles.incInfoLabel}>ห้องพัก</span>
+                    <strong>{inc.room}</strong>
+                  </div>
+                  <div className={styles.incInfoCell}>
+                    <span className={styles.incInfoLabel}>ชื่อผู้เข้าพัก</span>
+                    <strong>{inc.ord.name || inc.guest || "-"}</strong>
+                  </div>
+                  {inc.ord.phone && (
+                    <div className={styles.incInfoCell}>
+                      <span className={styles.incInfoLabel}>เบอร์โทร</span>
+                      <strong>{inc.ord.phone}</strong>
+                    </div>
+                  )}
+                  <div className={styles.incInfoCell}>
+                    <span className={styles.incInfoLabel}>ช่องทางชำระเงิน</span>
+                    <strong>{inc.ord.payment || "-"}</strong>
+                  </div>
                 </div>
+              )}
 
-                {isRes ? (
-                  <div className={styles.incOpts}>
-                    <div className={styles.incModeRow}>
-                      <label className={styles.incModeOpt}>
-                        <input
-                          type="radio"
-                          name="crm-inc-mode"
-                          checked={incomingTargetMode === "Preparing"}
-                          onChange={() => setIncomingTargetMode("Preparing")}
-                        />
-                        <span>🔥 ลงคิวครัวทำทันที (คิว R)</span>
-                      </label>
-                      <label className={styles.incModeOpt}>
-                        <input
-                          type="radio"
-                          name="crm-inc-mode"
-                          checked={incomingTargetMode === "Scheduled"}
-                          onChange={() => setIncomingTargetMode("Scheduled")}
-                        />
-                        <span>🗓️ ลงคิวจองล่วงหน้า รอเวลานัด (คิว R)</span>
-                      </label>
-                    </div>
-                    <div className={styles.fieldGroup}>
-                      <label className={styles.fieldLabel}>ระบุเลขโต๊ะ (ไม่บังคับ)</label>
-                      <input
-                        type="text"
-                        maxLength={20}
-                        className={styles.fieldInput}
-                        placeholder="เช่น T05"
-                        value={incomingTable}
-                        onChange={(e) => setIncomingTable(e.target.value)}
-                      />
-                    </div>
-                    <div className={styles.fieldGroup}>
-                      <label className={styles.fieldLabel}>หมายเหตุถึงครัว (ไม่บังคับ)</label>
-                      <input
-                        type="text"
-                        maxLength={120}
-                        className={styles.fieldInput}
-                        placeholder="เช่น เตรียมอาหารก่อนถึงเวลา 15 นาที"
-                        value={incomingNote}
-                        onChange={(e) => setIncomingNote(e.target.value)}
-                      />
-                    </div>
+              {inc.ord.slip && (
+                <div className={styles.incSlipBox}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <strong style={{ fontSize: 13 }}>🧾 สลิปการโอนเงินที่แนบมา</strong>
+                    <a
+                      href={inc.ord.slip}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`${styles.badge} ${styles.badgeSlip}`}
+                    >
+                      เปิดดูสลิปเต็มจอ ↗
+                    </a>
+                  </div>
+                  {inc.previewUrl && (
+                    <iframe className={styles.incSlipFrame} src={inc.previewUrl} title="พรีวิวสลิปโอนเงิน" loading="lazy" />
+                  )}
+                </div>
+              )}
+
+              <div className={styles.incItemsBox}>
+                {inc.modalItems.length === 0 ? (
+                  <div className={styles.itemRow} style={{ fontSize: 13, color: "#7c817f" }}>
+                    {inc.isRes ? "จองโต๊ะอย่างเดียว — ไม่มีรายการอาหารล่วงหน้า" : "ไม่พบรายการ"}
                   </div>
                 ) : (
+                  inc.modalItems.map((it) => {
+                    const p = splitItemName(it.name);
+                    return (
+                      <div key={it.index} className={styles.itemRow}>
+                        <div>
+                          <div className={styles.itemName}>
+                            {p.main}
+                            {p.english && <span className={styles.itemEn}>{p.english}</span>}
+                          </div>
+                          {p.note && <div className={styles.itemNote}>✎ {p.note}</div>}
+                        </div>
+                        {it.quantity && <span className={styles.qty}>×{it.quantity}</span>}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                <span style={{ fontSize: 13, color: "#7c817f" }}>
+                  {inc.isRes && inc.fields && !inc.fields.hasPreorder
+                    ? `ยอดขั้นต่ำที่ร้าน ฿${formatMoney(inc.fields.minSpend)}`
+                    : "ยอดรวมออเดอร์"}
+                </span>
+                <span className={styles.price}>฿{formatMoney(inc.ord.price)}</span>
+              </div>
+
+              {inc.isRes ? (
+                <div className={styles.incOpts}>
+                  <div className={styles.incModeRow}>
+                    <label className={styles.incModeOpt}>
+                      <input
+                        type="radio"
+                        name="crm-inc-mode"
+                        checked={incomingTargetMode === "Preparing"}
+                        onChange={() => setIncomingTargetMode("Preparing")}
+                      />
+                      <span>🔥 ลงคิวครัวทำทันที (คิว R)</span>
+                    </label>
+                    <label className={styles.incModeOpt}>
+                      <input
+                        type="radio"
+                        name="crm-inc-mode"
+                        checked={incomingTargetMode === "Scheduled"}
+                        onChange={() => setIncomingTargetMode("Scheduled")}
+                      />
+                      <span>🗓️ ลงคิวจองล่วงหน้า รอเวลานัด (คิว R)</span>
+                    </label>
+                  </div>
+                  <div className={styles.fieldGroup}>
+                    <label className={styles.fieldLabel}>ระบุเลขโต๊ะ (ไม่บังคับ)</label>
+                    <input
+                      type="text"
+                      maxLength={20}
+                      className={styles.fieldInput}
+                      placeholder="เช่น T05"
+                      value={incomingTable}
+                      onChange={(e) => setIncomingTable(e.target.value)}
+                    />
+                  </div>
                   <div className={styles.fieldGroup}>
                     <label className={styles.fieldLabel}>หมายเหตุถึงครัว (ไม่บังคับ)</label>
                     <input
                       type="text"
                       maxLength={120}
                       className={styles.fieldInput}
-                      placeholder="บันทึกเพิ่มเติมก่อนลงคิว H"
+                      placeholder="เช่น เตรียมอาหารก่อนถึงเวลา 15 นาที"
                       value={incomingNote}
                       onChange={(e) => setIncomingNote(e.target.value)}
                     />
                   </div>
-                )}
-              </div>
-
-              <div className={styles.incFoot}>
-                <button
-                  type="button"
-                  disabled={incomingBusy}
-                  className={styles.btnCancelTiny}
-                  title="ยกเลิก (ต้องระบุสาเหตุและรหัสหัวหน้างาน)"
-                  onClick={() => openSupervisorCancel(ord)}
-                >
-                  ยกเลิก
-                </button>
-                <div className={styles.incFootRight}>
-                  <button type="button" className={`${styles.btn} ${styles.btnPrint}`} onClick={minimizeModal}>
-                    พับไว้ก่อน
-                  </button>
-                  {canTransition && (
-                    <button
-                      type="button"
-                      disabled={incomingBusy}
-                      className={styles.btnAcceptHero}
-                      onClick={() => void handleAcceptIncoming(ord)}
-                    >
-                      {incomingBusy
-                        ? "กำลังยืนยันรับคิว…"
-                        : `✓ ยืนยันรับคิว (คิว ${
-                            isRes ? "R" : ord.source === "COOKIE" ? "C" : ord.source === "HOTEL" ? "H" : ord.source.slice(0, 1)
-                          })`}
-                    </button>
-                  )}
                 </div>
+              ) : (
+                <div className={styles.fieldGroup}>
+                  <label className={styles.fieldLabel}>หมายเหตุถึงครัว (ไม่บังคับ)</label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    className={styles.fieldInput}
+                    placeholder="บันทึกเพิ่มเติมก่อนลงคิว H"
+                    value={incomingNote}
+                    onChange={(e) => setIncomingNote(e.target.value)}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className={styles.incFoot}>
+              <button
+                type="button"
+                disabled={incomingBusy}
+                className={styles.btnCancelTiny}
+                title="ยกเลิก (ต้องระบุสาเหตุและรหัสหัวหน้างาน)"
+                onClick={() => openSupervisorCancel(inc.ord)}
+              >
+                ยกเลิก
+              </button>
+              <div className={styles.incFootRight}>
+                <button type="button" className={`${styles.btn} ${styles.btnPrint}`} onClick={minimizeIncomingModal}>
+                  พับไว้ก่อน
+                </button>
+                {canTransition && (
+                  <button
+                    type="button"
+                    disabled={incomingBusy}
+                    className={styles.btnAcceptHero}
+                    onClick={() => void handleAcceptIncoming(inc.ord)}
+                  >
+                    {incomingBusy
+                      ? "กำลังยืนยันรับคิว…"
+                      : `✓ ยืนยันรับคิว (คิว ${
+                          inc.isRes ? "R" : inc.ord.source === "COOKIE" ? "C" : inc.ord.source === "HOTEL" ? "H" : inc.ord.source.slice(0, 1)
+                        })`}
+                  </button>
+                )}
               </div>
             </div>
           </div>
-        );
-      })()}
+        </div>
+      )}
 
       {/* Supervisor Cancel Modal (ยกเลิกโดยหัวหน้างานรับทราบ) */}
       {supCancelOrder && (
