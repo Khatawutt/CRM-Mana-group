@@ -5,6 +5,7 @@ import {
   DEFAULT_SUPERVISOR_CANCEL_REASONS,
   driveSlipPreviewUrl,
   extractBookingDisplayFields,
+  earlyArrivalDate,
   extractReservationIsoDate,
   extractReservationSlot,
   filterReservationsByPeriod,
@@ -831,6 +832,16 @@ export function KdsBoard({
         | { action: "cancelItem"; rowIndex: number },
     ) => {
       if (!canTransition) return;
+      const earlyDay =
+        payload.action === "updateStatus" && payload.status === "Completed" ? earlyArrivalDate(order) : "";
+      if (
+        earlyDay &&
+        !window.confirm(
+          `คิวนี้นัดวันที่ ${earlyDay.split("-").reverse().join("/")} ยังไม่ถึงวันนัด\n\nถ้ากดยืนยัน คิวจะหายจากจอและย้อนกลับบนจอไม่ได้\nลูกค้ามาถึงแล้วจริงหรือไม่?`,
+        )
+      ) {
+        return;
+      }
       const actionToken = promptActionTokenIfNeeded();
       if (!hasServerToken && !actionToken) return;
 

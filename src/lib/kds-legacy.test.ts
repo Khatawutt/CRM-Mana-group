@@ -4,6 +4,7 @@ import {
   bangkokTodayDateKey,
   computeMonthlySalesFromOrders,
   driveSlipPreviewUrl,
+  earlyArrivalDate,
   extractBookingDisplayFields,
   extractReservationIsoDate,
   filterReservationsByPeriod,
@@ -248,5 +249,16 @@ describe("kds supervisor management permissions", () => {
     expect(can("owner", "kds.manage")).toBe(false);
     expect(can("staff", "kds.manage")).toBe(false);
     expect(can("staff", "kds.reports")).toBe(false);
+  });
+});
+
+describe("earlyArrivalDate", () => {
+  const booking = (source: string, iso: string) =>
+    normalizeLegacyOrders([{ orderId: source === "HOTEL" ? "MN-1" : "RT-1", source, status: "Scheduled", menu: "x", bookingMeta: { iso } }])[0];
+
+  it("flags only bookings whose day has not come", () => {
+    expect(earlyArrivalDate(booking("RESERVATION", "2026-12-27"), "2026-12-25")).toBe("2026-12-27");
+    expect(earlyArrivalDate(booking("RESERVATION", "2026-12-25"), "2026-12-25")).toBe("");
+    expect(earlyArrivalDate(booking("HOTEL", "2026-12-27"), "2026-12-25")).toBe("");
   });
 });
