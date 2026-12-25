@@ -288,6 +288,13 @@ export function isFutureScheduledOrder(order: LegacyKdsOrder, todayIso = bangkok
   return Boolean(iso && iso >= todayIso);
 }
 
+/** วันนัดของคิวจองที่ยังไม่ถึง หรือ "" ถ้าถึงวันแล้วหรือไม่ใช่คิวจอง ใช้เตือนก่อนกด "มาถึงแล้ว" */
+export function earlyArrivalDate(order: LegacyKdsOrder, todayIso = bangkokTodayDateKey()): string {
+  if (order.source !== "RESERVATION") return "";
+  const iso = extractReservationIsoDate(order);
+  return iso > todayIso ? iso : "";
+}
+
 export function shiftIsoDate(isoDate: string, deltaDays: number): string {
   const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m) return isoDate;
