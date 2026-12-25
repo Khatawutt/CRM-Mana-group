@@ -12,6 +12,7 @@ import {
   getBangkokMonthCalendarGrid,
   getBangkokWeekDates,
   isFutureScheduledOrder,
+  reservationKitchenTiming,
   isReservationSummaryItemName,
   shiftIsoDate,
   type LegacyKdsOrder,
@@ -1446,6 +1447,8 @@ export function KdsBoard({
     const lateLegacy = pendingLegacyOrders.filter((o) => {
       // คิวจองล่วงหน้า (Scheduled) สำหรับวันนัดหมายไม่ถือว่ารอเกินเวลาครัว
       if (isFutureScheduledOrder(o, todayIso)) return false;
+      const kitchen = reservationKitchenTiming(o, nowMs);
+      if (kitchen) return kitchen.phase === "running" && kitchen.level === "late";
       const mins = elapsedMinutesFromDate(parseLegacyTime(o.createdAt || o.timestamp || o.time), nowMs);
       return mins != null && mins >= 20;
     }).length;
@@ -1512,7 +1515,14 @@ export function KdsBoard({
     const { room, guest } = splitRoom(order.room);
     const guestDisplay = isRes ? bookingFields?.guestName || "" : order.name || guest;
     const placed = parseLegacyTime(order.createdAt || order.timestamp || order.time);
-    const mins = elapsedMinutesFromDate(placed, nowMs);
+    // A booking in the kitchen runs from the guest's slot; before the slot it only counts down.
+    const kitchen = reservationKitchenTiming(order, nowMs);
+    const beforeSlot = kitchen?.phase === "scheduled" ? kitchen : null;
+    const mins = beforeSlot
+      ? null
+      : kitchen?.phase === "running"
+        ? kitchen.elapsedMinutes
+        : elapsedMinutesFromDate(placed, nowMs);
     const isFutureSched = isFutureScheduledOrder(order, todayIso);
     const isEscalated = stLow === "pending" && mins != null && mins >= UNCONFIRMED_ALARM_MINUTES;
     const level =
@@ -1618,6 +1628,10 @@ export function KdsBoard({
           {isFutureSched && schedDateLabel ? (
             <span className={styles.timer} title="วันนัดหมายจองล่วงหน้า">
               🗓️ {schedDateLabel.slice(8, 10)}/{schedDateLabel.slice(5, 7)}
+            </span>
+          ) : beforeSlot ? (
+            <span className={`${styles.timer} ${beforeSlot.prepSoon ? styles.timerWarn : ""}`}>
+              ⏰ {formatScheduledLabel(beforeSlot.dueAtMs, nowMs)}
             </span>
           ) : (
             mins != null &&

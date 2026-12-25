@@ -1,3 +1,5 @@
+import { computeKdsTiming, type KdsTiming } from "./kds-timing";
+
 export type LegacyKdsBranchConfig = {
   branchCode: string;
   scriptUrl: string | null;
@@ -280,6 +282,22 @@ export function extractReservationSlot(order: LegacyKdsOrder): string {
   const schedMatch = String(order.scheduledFor || "").match(/(\d{1,2}:\d{2}(?:\s*-\s*\d{1,2}:\d{2})?)/);
   if (schedMatch && schedMatch[1] !== "00:00") return schedMatch[1];
   return metaSlot || order.time || "-";
+}
+
+/**
+ * Kitchen timing for a table booking already sent to the kitchen: counted from the guest's
+ * slot, not from when the booking was made. Null when the rule does not apply (not a
+ * booking, not yet in the kitchen, or no booking date and slot), so callers keep the
+ * order-time timer.
+ */
+export function reservationKitchenTiming(order: LegacyKdsOrder, nowMs: number): KdsTiming | null {
+  const status = order.status.trim().toLowerCase();
+  if (order.source !== "RESERVATION" || (status !== "preparing" && status !== "ready")) return null;
+  const meta = order.bookingMeta;
+  const pickupDate = dmyOrIsoToIsoDate(meta?.iso) || dmyOrIsoToIsoDate(meta?.dmy);
+  const pickupSlot = String(meta?.slot || "").trim();
+  if (!pickupDate || !/^\D*\d{1,2}[:.]\d{2}/.test(pickupSlot)) return null;
+  return computeKdsTiming({ requestedAt: order.createdAt, pickupDate, pickupSlot }, nowMs);
 }
 
 export function isFutureScheduledOrder(order: LegacyKdsOrder, todayIso = bangkokTodayDateKey()): boolean {
