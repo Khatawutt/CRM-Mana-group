@@ -8,6 +8,7 @@ import { pickTier, pointsForBill, TIER_WINDOW_DAYS } from "@/lib/membership";
 import { toSatang } from "@/lib/format";
 import { logAudit } from "@/lib/audit";
 import { logIntegrationEvent } from "@/lib/integration-events";
+import { ensureLaunchPointsReset } from "@/lib/points-reset";
 
 export async function POST(request: Request) {
   if (!verifyApiKey(request.headers.get("x-api-key"))) {
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
   const net = toSatang(v.netAmountBaht);
   const occurredAt = v.occurredAt ? new Date(v.occurredAt) : new Date();
 
+  await ensureLaunchPointsReset();
   try {
     const result = await db.transaction(async (tx) => {
       const [existing] = await tx

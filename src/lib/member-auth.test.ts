@@ -7,6 +7,8 @@ import {
   hmacHex,
   hmacMatches,
   otpDigest,
+  signMemberTicket,
+  verifyMemberTicket,
 } from "./member-auth";
 import { hasVerifiedLineLink } from "./line";
 
@@ -37,6 +39,33 @@ describe("member auth primitives", () => {
     const digest = hmacHex("state-or-nonce", "test-secret");
     expect(hmacMatches("state-or-nonce", digest, "test-secret")).toBe(true);
     expect(hmacMatches("attacker-value", digest, "test-secret")).toBe(false);
+  });
+
+  it("does not require the production pepper to reject a missing or malformed ticket", () => {
+    const env = process.env as Record<string, string | undefined>;
+    const previousNodeEnv = env.NODE_ENV;
+    const previousPepper = env.MEMBER_OTP_PEPPER;
+    try {
+      env.NODE_ENV = "production";
+      delete env.MEMBER_OTP_PEPPER;
+      expect(verifyMemberTicket("", "register")).toBeNull();
+      expect(verifyMemberTicket("malformed", "register")).toBeNull();
+      expect(verifyMemberTicket("body.signature", "register")).toBeNull();
+    } finally {
+      if (previousNodeEnv === undefined) delete env.NODE_ENV;
+      else env.NODE_ENV = previousNodeEnv;
+      if (previousPepper === undefined) delete env.MEMBER_OTP_PEPPER;
+      else env.MEMBER_OTP_PEPPER = previousPepper;
+    }
+  });
+
+  it("continues to verify a signed registration ticket with the configured key", () => {
+    const key = "test-secret";
+    const payload = { purpose: "register" as const, phone: "0812345678", customerId: 42, exp: Date.now() + 60_000 };
+    const ticket = signMemberTicket(payload, key);
+    expect(verifyMemberTicket(ticket, "register", key)).toEqual(payload);
+    expect(verifyMemberTicket(ticket, "login", key)).toBeNull();
+    expect(verifyMemberTicket(`${ticket}x`, "register", key)).toBeNull();
   });
 
   it("permits LINE member summaries only for the already verified linked identity", () => {

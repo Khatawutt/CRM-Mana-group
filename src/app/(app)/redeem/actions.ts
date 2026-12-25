@@ -10,6 +10,7 @@ import { logAudit } from "@/lib/audit";
 import { bangkokToday, canReverseRedemption, redeemBlocker } from "@/lib/membership";
 import { couponBlocker } from "@/lib/campaigns";
 import { formatBaht } from "@/lib/format";
+import { ensureLaunchPointsReset } from "@/lib/points-reset";
 
 export type RedeemState = { error?: string; ok?: string } | null;
 
@@ -40,6 +41,7 @@ export async function redeemRewardAction(_prev: RedeemState, fd: FormData): Prom
   const [reward] = await db.select().from(rewards).where(eq(rewards.id, rewardId));
   if (!reward) return { error: "ไม่พบรายการแลกแต้ม" };
 
+  await ensureLaunchPointsReset();
   const result = await db.transaction(async (tx) => {
     // Serialize redemptions per member (row lock) before reading the balance.
     const [m] = await tx.select({ id: memberships.id }).from(memberships).where(eq(memberships.customerId, customerId)).for("update");
@@ -89,6 +91,7 @@ export async function reverseRedemptionAction(_prev: RedeemState, fd: FormData):
   if (!ledgerId) return { error: "ไม่พบรายการ" };
   if (reason.length < 5) return { error: "ต้องระบุเหตุผลอย่างน้อย 5 ตัวอักษร" };
 
+  await ensureLaunchPointsReset();
   const result = await db.transaction(async (tx) => {
     const [orig] = await tx.select().from(pointsLedger).where(eq(pointsLedger.id, ledgerId));
     if (!orig || orig.type !== "redeem") return { error: "รายการนี้ไม่ใช่การแลกแต้ม" } as const;

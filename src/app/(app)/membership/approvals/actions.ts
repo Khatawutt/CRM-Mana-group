@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { memberships, pointAdjustmentRequests, pointsLedger } from "@/db/schema";
 import { requirePermission, type CurrentUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
+import { ensureLaunchPointsReset } from "@/lib/points-reset";
 
 export type ApprovalState = { error?: string; ok?: string } | null;
 
@@ -25,6 +26,7 @@ export async function reviewPointRequestAction(_prev: ApprovalState, fd: FormDat
     return { error: "กรุณาระบุเหตุผลในการปฏิเสธ (อย่างน้อย 3 ตัวอักษร)" };
   }
 
+  await ensureLaunchPointsReset();
   const result = await db.transaction(async (tx) => {
     const [req] = await tx
       .select()

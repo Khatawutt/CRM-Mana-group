@@ -22,6 +22,7 @@ import { logAudit } from "@/lib/audit";
 import { customerCode, isValidThaiMobile, normalizePhone, toSatang } from "@/lib/format";
 import { pickTier, pointsForBill, TIER_WINDOW_DAYS } from "@/lib/membership";
 import { findByPhone } from "@/lib/customers";
+import { ensureLaunchPointsReset } from "@/lib/points-reset";
 
 export type FormState = {
   error?: string;
@@ -183,6 +184,7 @@ export async function recordVisitAction(_prev: FormState, fd: FormData): Promise
   if (!branch) return { error: "ไม่พบสาขา" };
 
   const net = toSatang(v.amount);
+  await ensureLaunchPointsReset();
   let result: { points: number; upgradedTo: string | null };
   try {
     result = await db.transaction(async (tx) => {
@@ -262,6 +264,7 @@ export async function adjustPointsAction(_prev: FormState, fd: FormData): Promis
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { customerId, points, reason } = parsed.data;
 
+  await ensureLaunchPointsReset();
   const [{ balance }] = await db
     .select({ balance: sql<number>`coalesce(sum(${pointsLedger.points}), 0)` })
     .from(pointsLedger)
@@ -285,6 +288,7 @@ export async function requestAdjustPointsAction(_prev: FormState, fd: FormData):
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { customerId, points, reason } = parsed.data;
 
+  await ensureLaunchPointsReset();
   const [req] = await db
     .insert(pointAdjustmentRequests)
     .values({

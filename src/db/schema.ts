@@ -190,6 +190,22 @@ export const pointsLedger = pgTable("points_ledger", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Idempotency & audit record for campaign-wide point resets (e.g. test-phase reset on 1/1/2570).
+export const POINTS_RESET_SOURCES = ["auto", "manual", "api", "script"] as const;
+export type PointsResetSource = (typeof POINTS_RESET_SOURCES)[number];
+
+export const pointsCampaignResets = pgTable("points_campaign_resets", {
+  campaignKey: text("campaign_key").primaryKey(),
+  cutoffAt: timestamp("cutoff_at", { withTimezone: true }).notNull(),
+  triggerSource: text("trigger_source", { enum: POINTS_RESET_SOURCES }).notNull(),
+  resetMembersCount: integer("reset_members_count").notNull().default(0),
+  totalPointsCleared: integer("total_points_cleared").notNull().default(0),
+  rejectedRequestsCount: integer("rejected_requests_count").notNull().default(0),
+  triggeredById: integer("triggered_by_id").references(() => users.id),
+  executedAt: timestamp("executed_at", { withTimezone: true }).notNull().defaultNow(),
+  note: text("note"),
+});
+
 // ── Transaction ─────────────────────────────────────────────────
 export const transactions = pgTable(
   "transactions",

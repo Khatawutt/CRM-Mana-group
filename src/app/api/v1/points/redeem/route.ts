@@ -7,6 +7,7 @@ import { verifyApiKey } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { logIntegrationEvent } from "@/lib/integration-events";
 import { bangkokToday, redeemBlocker } from "@/lib/membership";
+import { ensureLaunchPointsReset } from "@/lib/points-reset";
 
 const redeemApiSchema = z.object({
   memberCode: z.string().trim().min(1).optional(),
@@ -58,6 +59,7 @@ export async function POST(request: Request) {
   const idempTag = v.idempotencyKey ? `[ref:${v.idempotencyKey}]` : null;
   const today = bangkokToday();
 
+  await ensureLaunchPointsReset();
   const result = await db.transaction(async (tx) => {
     await tx.execute(sql`select id from customers where id = ${customer.id} for update`);
 
