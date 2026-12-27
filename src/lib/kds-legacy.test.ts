@@ -12,6 +12,7 @@ import {
   getBangkokWeekDates,
   getLegacyKdsBranchConfig,
   isFutureScheduledOrder,
+  reservationKitchenTiming,
   isValidSlipUrl,
   normalizeLegacyOrders,
   translateLegacyKdsError,
@@ -260,5 +261,33 @@ describe("earlyArrivalDate", () => {
     expect(earlyArrivalDate(booking("RESERVATION", "2026-12-27"), "2026-12-25")).toBe("2026-12-27");
     expect(earlyArrivalDate(booking("RESERVATION", "2026-12-25"), "2026-12-25")).toBe("");
     expect(earlyArrivalDate(booking("HOTEL", "2026-12-27"), "2026-12-25")).toBe("");
+  });
+});
+
+describe("reservationKitchenTiming", () => {
+  const nowMs = Date.parse("2026-12-26T17:30:00+07:00");
+  const order = (over: Record<string, unknown> = {}) =>
+    normalizeLegacyOrders([
+      {
+        orderId: "RT-1",
+        room: "จอง A",
+        status: "Preparing",
+        createdAt: "2026-12-25T10:00:00+07:00",
+        bookingMeta: { dmy: "26/12/2026", slot: "19:00 - 21:00" },
+        ...over,
+      },
+    ])[0];
+
+  it("counts down before the slot instead of running from booking time", () => {
+    expect(reservationKitchenTiming(order(), nowMs)).toMatchObject({ phase: "scheduled", minutesUntilDue: 90 });
+  });
+  it("runs from the slot start once it arrives", () => {
+    const at = Date.parse("2026-12-26T19:12:00+07:00");
+    expect(reservationKitchenTiming(order(), at)).toEqual({ phase: "running", elapsedMinutes: 12, level: "warn" });
+  });
+  it("leaves unconfirmed, non-booking and slot-less orders on the order-time timer", () => {
+    expect(reservationKitchenTiming(order({ status: "Pending" }), nowMs)).toBeNull();
+    expect(reservationKitchenTiming(order({ orderId: "H-1", room: "501", bookingMeta: null }), nowMs)).toBeNull();
+    expect(reservationKitchenTiming(order({ bookingMeta: { dmy: "26/12/2026" } }), nowMs)).toBeNull();
   });
 });
