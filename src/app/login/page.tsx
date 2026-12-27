@@ -25,8 +25,6 @@ export default async function LoginPage() {
           <div className="mt-6 rounded-xl border border-champagne/30 p-4 text-xs text-champagne-100">
             <p className="mb-2 font-medium text-champagne">บัญชีทดลอง (Development) · รหัสผ่าน demo1234</p>
             <ul className="space-y-0.5 font-mono text-[11px] opacity-90">
-              <li>owner@demo.local — Owner</li>
-              <li>bom@demo.local — Brand &amp; Operation Manager</li>
               <li>sup.garden@demo.local — Supervisor Garden</li>
               <li>staff.garden@demo.local — Staff Garden</li>
               <li>sup.ratcha@demo.local — Supervisor Ratchayothin</li>
