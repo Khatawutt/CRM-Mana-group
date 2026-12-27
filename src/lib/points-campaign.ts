@@ -1,8 +1,10 @@
 // MANA CRM Points Campaign Launch configuration (pure module — safe for server, client, scripts, and tests).
 // Testing phase runs before 1 Jan 2570 (2027-01-01 00:00:00+07:00).
-// On launch, all test-phase points reset to 0 via append-only ledger adjustments, and real MANA CRM points begin.
+// Owner decision (27 Dec 2026): the official launch is 1 Jan, but balances are retained. No campaign reset.
 
 export const POINTS_CAMPAIGN_KEY = "mana-crm-launch-2027-01-01";
+export const POINTS_CAMPAIGN_RESET_ENABLED = false;
+export const POINTS_CAMPAIGN_BALANCE_POLICY = "retain-existing" as const;
 
 /** Exact campaign launch instant: 1 January 2570 (2027) at 00:00:00 Asia/Bangkok (+07:00). */
 export const POINTS_CAMPAIGN_START_ISO = "2027-01-01T00:00:00+07:00";
@@ -66,10 +68,10 @@ export function getPointsCampaignNotice(now = new Date()): PointsCampaignNotice 
     launchDateShort: POINTS_CAMPAIGN_START_THAI_SHORT,
     launchDateLabel: POINTS_CAMPAIGN_START_THAI_LABEL,
     launchDateFull: POINTS_CAMPAIGN_START_THAI_FULL,
-    stripText: `ระบบสะสมแต้มอยู่ในช่วงทดสอบ · รีเซ็ตแต้มเป็น 0 ทั้งหมด และเริ่มสะสมจริง MANA CRM วันที่ ${POINTS_CAMPAIGN_START_THAI_SHORT}`,
-    headline: "ระบบสะสมแต้มอยู่ในช่วงทดสอบ",
-    memberBody: `ขณะนี้ระบบการสะสมแต้มอยู่ระหว่างการทดสอบ ท่านสามารถทดลองสะสมและแลกแต้มได้ตามปกติ โดยแต้มทั้งหมดจะถูกรีเซ็ตเป็น 0 และเริ่มแคมเปญสะสมแต้มจริง MANA CRM ในวันที่ ${POINTS_CAMPAIGN_START_THAI_FULL} (${POINTS_CAMPAIGN_START_THAI_SHORT})`,
-    staffBody: `ขณะนี้อยู่ในช่วงทดสอบระบบสะสมแต้ม (ยังบันทึกบิล สะสม และแลกแต้มเพื่อทดสอบได้ตามปกติ) ระบบจะรีเซ็ตแต้มสมาชิกทุกคนเป็น 0 ทั้งหมดโดยอัตโนมัติเวลา 00:00 น. วันที่ ${POINTS_CAMPAIGN_START_THAI_FULL} (${POINTS_CAMPAIGN_START_THAI_SHORT}) เพื่อเริ่มแคมเปญจริง MANA CRM`,
-    lineNotice: `หมายเหตุ: ระบบสะสมแต้มอยู่ในช่วงทดสอบ แต้มจะรีเซ็ตเป็น 0 ทั้งหมด และเริ่มสะสมแต้มจริง MANA CRM วันที่ ${POINTS_CAMPAIGN_START_THAI_SHORT}`,
+    stripText: `MANA CRM · คงแต้มเดิม ไม่รีเซ็ต · เปิดแคมเปญอย่างเป็นทางการวันที่ ${POINTS_CAMPAIGN_START_THAI_SHORT}`,
+    headline: "สะสมแต้มต่อเนื่อง • คงแต้มเดิม",
+    memberBody: `แต้มสะสมเดิมของสมาชิกจะคงอยู่ ไม่ถูกรีเซ็ตเมื่อเริ่มแคมเปญ MANA CRM วันที่ ${POINTS_CAMPAIGN_START_THAI_FULL} (${POINTS_CAMPAIGN_START_THAI_SHORT}) การสะสมและแลกแต้มเป็นไปตามเงื่อนไขของร้าน`,
+    staffBody: `คงแต้มสมาชิกที่มีอยู่ ไม่ล้างแต้มวันที่ ${POINTS_CAMPAIGN_START_THAI_FULL} บันทึกบิลที่ชำระจริงตามขั้นตอนที่ร้านอนุมัติเพียงครั้งเดียว ห้ามสร้างข้อมูลทดสอบบนระบบจริง`,
+    lineNotice: `MANA CRM: คงแต้มเดิม ไม่ล้างแต้ม และเริ่มแคมเปญอย่างเป็นทางการวันที่ ${POINTS_CAMPAIGN_START_THAI_SHORT}`,
   };
 }
