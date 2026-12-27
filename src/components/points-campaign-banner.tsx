@@ -49,7 +49,7 @@ export function PointsCampaignBanner({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-semibold text-amber-900">⚠ {notice.headline} (เริ่มแคมเปญจริง {notice.launchDateShort})</p>
         <span className="chip bg-amber-200/80 text-xs font-semibold text-amber-950">
-          รีเซ็ตแต้มเป็น 0 อัตโนมัติ {notice.launchDateLabel}
+          คงแต้มเดิม · ไม่รีเซ็ต {notice.launchDateLabel}
           {notice.daysRemaining > 0 ? ` · อีก ${notice.daysRemaining} วัน` : ""}
         </span>
       </div>

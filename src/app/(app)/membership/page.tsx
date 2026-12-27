@@ -61,7 +61,6 @@ export default async function MembershipPage() {
         isTesting={campaignStatus.isTesting}
         daysRemaining={daysUntilCampaignLaunch()}
         launchDateFull={POINTS_CAMPAIGN_START_THAI_FULL}
-        launchResetCompleted={campaignStatus.launchResetCompleted}
         preview={campaignStatus.preview}
         history={campaignStatus.history.map((h) => ({
           campaignKey: h.campaignKey,
@@ -73,7 +72,6 @@ export default async function MembershipPage() {
           executedAtLabel: formatDateTime(h.executedAt),
           note: h.note,
         }))}
-        canManage={editable}
       />
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -149,7 +147,7 @@ export default async function MembershipPage() {
           <li>การปรับแต้มโดยตรงทำได้เฉพาะ BOM ส่วน Supervisor สามารถส่งคำขอให้ BOM อนุมัติได้ พร้อมบันทึก Audit Log ทุกครั้ง</li>
           <li>ระดับสมาชิกอัปเกรดอัตโนมัติเมื่อยอดภายใน 2 ปีถึงเกณฑ์ การลดระดับทำผ่านหน้า &ldquo;ทบทวนระดับสมาชิก&rdquo; และต้องให้ BOM อนุมัติ</li>
           <li>บิลเดียวกันในสาขาเดียวกันบันทึกซ้ำไม่ได้ (กันยอดและแต้มซ้ำ)</li>
-          <li>แคมเปญจริง MANA CRM เริ่มวันที่ 1 ม.ค. 2570 เวลา 00:00 น. ระบบจะรีเซ็ตแต้มช่วงทดสอบเป็น 0 ทั้งหมดผ่านรายการปรับยอดใน Ledger อัตโนมัติ (คงบัญชีและระดับสมาชิกไว้)</li>
+          <li>แคมเปญจริง MANA CRM เริ่มวันที่ 1 ม.ค. 2570 เวลา 00:00 น. คงแต้มเดิมและประวัติการสะสมไว้ ไม่มีการรีเซ็ตหรือยกเลิกคำขอปรับแต้มทั้งระบบ</li>
         </ul>
       </section>
     </div>

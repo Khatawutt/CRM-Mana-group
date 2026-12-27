@@ -1,8 +1,7 @@
-// Run or preview the MANA CRM 1/1/2570 campaign launch points reset against DATABASE_URL or local PGlite.
+// Read-only status preview. Campaign-wide reset disabled; balances are retained.
 // Usage:
 //   npm run points:reset-launch -- --dry-run
-//   npm run points:reset-launch            (executes launch reset on/after 1/1/2570 00:00 +07:00)
-//   npm run points:reset-launch -- --force (executes manual reset immediately, even during test phase)
+// Any reset or --force invocation is rejected before connecting to a database.
 import { mkdirSync } from "node:fs";
 import postgres from "postgres";
 import { drizzle as drizzlePg } from "drizzle-orm/postgres-js";
@@ -10,57 +9,33 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import type { DB } from "../src/db";
 import * as s from "../src/db/schema";
-import { POINTS_CAMPAIGN_START_ISO, POINTS_CAMPAIGN_START_THAI_SHORT } from "../src/lib/points-campaign";
-import { executePointsResetWithDb, getPointsCampaignStatusWithDb } from "../src/lib/points-reset-core";
+import { POINTS_CAMPAIGN_START_ISO } from "../src/lib/points-campaign";
+import { getPointsCampaignStatusWithDb } from "../src/lib/points-reset-core";
 
 async function runWithDb(db: DB) {
-  const args = new Set(process.argv.slice(2));
-  const dryRun = args.has("--dry-run");
-  const force = args.has("--force");
-
   const status = await getPointsCampaignStatusWithDb(db);
   console.log("MANA CRM Points Campaign Status:", {
     launchAt: POINTS_CAMPAIGN_START_ISO,
     isTesting: status.isTesting,
     launchResetCompleted: status.launchResetCompleted,
+    resetEnabled: status.resetEnabled,
+    balancePolicy: status.balancePolicy,
     membersWithNonZeroPoints: status.preview.membersWithNonZeroPoints,
     totalPositivePoints: status.preview.totalPositivePoints,
     pendingAdjustmentRequests: status.preview.pendingAdjustmentRequests,
   });
 
-  if (dryRun) {
-    console.log("ℹ Dry-run mode — no changes written.");
-    return;
-  }
+  console.log("ℹ Read-only status — no changes written.");
 
-  const res = await executePointsResetWithDb(db, {
-    mode: force ? "manual" : "launch",
-    triggerSource: "script",
-    note: force ? "CLI manual reset (--force)" : `CLI launch reset (${POINTS_CAMPAIGN_START_THAI_SHORT})`,
-  });
-
-  if (res.skippedBeforeLaunch) {
-    console.log(
-      `ℹ Launch time (${POINTS_CAMPAIGN_START_ISO}) has not arrived yet. Re-run on/after ${POINTS_CAMPAIGN_START_THAI_SHORT} or pass --force.`,
-    );
-    return;
-  }
-
-  if (res.alreadyExecuted) {
-    console.log("✓ Launch points reset was already executed earlier:", res.record);
-    return;
-  }
-
-  console.log("✓ Points reset complete:", {
-    campaignKey: res.record.campaignKey,
-    resetMembersCount: res.record.resetMembersCount,
-    totalPointsCleared: res.record.totalPointsCleared,
-    rejectedRequestsCount: res.record.rejectedRequestsCount,
-    extendedRewardsCount: res.extendedRewardsCount,
-  });
 }
 
 async function main() {
+  const args = new Set(process.argv.slice(2));
+  if (!args.has("--dry-run") || args.has("--force")) {
+    console.error("Campaign-wide points reset disabled. Use --dry-run to inspect read-only status.");
+    process.exitCode = 1;
+    return;
+  }
   const url = process.env.DATABASE_URL;
   if (url) {
     console.log("Connecting to PostgreSQL (DATABASE_URL)...");

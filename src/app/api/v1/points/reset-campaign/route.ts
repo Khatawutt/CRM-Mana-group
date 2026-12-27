@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { verifyApiKey } from "@/lib/api-auth";
-import { logIntegrationEvent } from "@/lib/integration-events";
-import { POINTS_CAMPAIGN_KEY, POINTS_CAMPAIGN_START_ISO } from "@/lib/points-campaign";
-import { executePointsReset, getPointsCampaignStatus } from "@/lib/points-reset";
+import { POINTS_CAMPAIGN_BALANCE_POLICY, POINTS_CAMPAIGN_KEY, POINTS_CAMPAIGN_START_ISO } from "@/lib/points-campaign";
+import { getPointsCampaignStatus } from "@/lib/points-reset";
 
 export const dynamic = "force-dynamic";
 
@@ -59,39 +58,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, dryRun: true, ...status });
   }
 
-  const result = await executePointsReset({
-    mode: opts.force ? "manual" : "launch",
-    triggerSource: "api",
-    note: opts.note ?? null,
-  });
-
-  if (result.skippedBeforeLaunch) {
-    return NextResponse.json({
-      ok: true,
-      executed: false,
-      skippedBeforeLaunch: true,
-      campaignKey: POINTS_CAMPAIGN_KEY,
-      launchAt: POINTS_CAMPAIGN_START_ISO,
-      message: "Campaign launch date (1/1/2570 00:00 +07:00) has not arrived yet. Pass force: true to reset test points early.",
-    });
-  }
-
-  await logIntegrationEvent({
-    source: "api",
-    eventType: result.isLaunchReset ? "points.campaign.launch_reset" : "points.campaign.manual_reset",
-    externalId: result.record?.campaignKey ?? POINTS_CAMPAIGN_KEY,
-    status: result.alreadyExecuted ? "duplicate" : "processed",
-    summary: result.alreadyExecuted
-      ? `Launch points reset already executed (${POINTS_CAMPAIGN_KEY})`
-      : `Reset ${result.record.resetMembersCount} members (-${result.record.totalPointsCleared} pts), rejected ${result.record.rejectedRequestsCount} pending requests`,
-  });
-
   return NextResponse.json({
-    ok: true,
-    executed: result.executed,
-    alreadyExecuted: result.alreadyExecuted,
-    isLaunchReset: result.isLaunchReset,
-    extendedRewardsCount: result.extendedRewardsCount,
-    record: result.record,
-  });
+    ok: false,
+    executed: false,
+    skippedDisabled: true,
+    resetEnabled: false,
+    balancePolicy: POINTS_CAMPAIGN_BALANCE_POLICY,
+    campaignKey: POINTS_CAMPAIGN_KEY,
+    launchAt: POINTS_CAMPAIGN_START_ISO,
+    message: "Campaign-wide points reset disabled. Existing balances are retained.",
+  }, { status: 409 });
 }
