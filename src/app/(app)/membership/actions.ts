@@ -172,18 +172,3 @@ export async function updateRewardAction(_prev: string | null, fd: FormData): Pr
   revalidatePath("/member/privileges");
   return "✓ บันทึกแล้ว";
 }
-
-export type ResetPointsCampaignState = { error?: string; ok?: string } | null;
-
-// Compatibility endpoint for stale pages: campaign-wide balance resets are disabled.
-export async function resetPointsCampaignAction(
-  _prev: ResetPointsCampaignState,
-  _fd: FormData,
-): Promise<ResetPointsCampaignState> {
-  try {
-    await requirePermission("settings.manage");
-  } catch (e) {
-    return { error: (e as Error).message };
-  }
-  return { error: "ปิดการรีเซ็ตแต้มทั้งระบบตามนโยบายคงแต้มเดิม" };
-}

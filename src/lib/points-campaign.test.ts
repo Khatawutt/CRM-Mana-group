@@ -7,10 +7,8 @@ import * as schema from "../db/schema";
 import type { DB } from "../db";
 import { MANA_REWARDS, MANA_TIERS } from "./membership";
 import {
-  POINTS_CAMPAIGN_KEY,
   POINTS_CAMPAIGN_RESET_ENABLED,
   POINTS_CAMPAIGN_BALANCE_POLICY,
-  POINTS_CAMPAIGN_REWARDS_VALID_UNTIL,
   POINTS_CAMPAIGN_START_DATE,
   daysUntilCampaignLaunch,
   getPointsCampaignNotice,

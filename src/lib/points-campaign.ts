@@ -16,18 +16,6 @@ export const POINTS_CAMPAIGN_START_THAI_SHORT = "1/1/2570";
 export const POINTS_CAMPAIGN_START_THAI_LABEL = "1 ม.ค. 2570";
 export const POINTS_CAMPAIGN_START_THAI_FULL = "1 มกราคม 2570";
 
-/** Extended default poster reward validity through the launch year (31 Dec 2570 / 2027-12-31). */
-export const POINTS_CAMPAIGN_REWARDS_VALID_UNTIL = "2027-12-31";
-export const LEGACY_REWARDS_VALID_UNTIL = "2026-12-31";
-export const DEFAULT_POSTER_REWARD_CODES = ["R100", "R200", "R300", "R400", "R500"] as const;
-
-export const POINTS_RESET_LEDGER_REASON =
-  "รีเซ็ตแต้มช่วงทดสอบเป็น 0 เริ่มแคมเปญจริง MANA CRM (1/1/2570)";
-export const POINTS_MANUAL_RESET_LEDGER_REASON =
-  "รีเซ็ตแต้มช่วงทดสอบเป็น 0 โดย BOM (เตรียมเริ่มแคมเปญจริง MANA CRM 1/1/2570)";
-export const POINTS_RESET_REQUEST_NOTE =
-  "ยกเลิกอัตโนมัติจากการรีเซ็ตแต้มช่วงทดสอบเพื่อเริ่มแคมเปญจริง MANA CRM (1/1/2570)";
-
 const BANGKOK_OFFSET_MS = 7 * 3_600_000;
 const DAY_MS = 86_400_000;
 
