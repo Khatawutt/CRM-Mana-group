@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { campaigns, coupons } from "@/db/schema";
 import { requirePagePermission } from "@/lib/session";
 import { CAMPAIGN_TYPE_LABEL } from "@/lib/campaigns";
+import { YEAR_END_CAMPAIGN } from "@/lib/year-end-coupon";
 import { SEGMENTS } from "@/lib/segments";
 import { formatDate } from "@/lib/format";
 import { CreateCampaignForm, IssueCouponsForm } from "./forms";
@@ -69,7 +70,9 @@ export default async function CampaignsPage() {
               </p>
             </div>
             <div className="flex flex-col items-end gap-2">
-              <IssueCouponsForm campaignId={c.id} disabled={!c.active} />
+              {c.code === YEAR_END_CAMPAIGN ? (
+                  <span className="text-xs text-muted">แจกอัตโนมัติจากบิล Garden วันที่ 31 ธ.ค. 2569 เท่านั้น</span>
+                ) : <IssueCouponsForm campaignId={c.id} disabled={!c.active} />}
               <div className="flex gap-2">
                 {c.targetSegment && (
                   <a

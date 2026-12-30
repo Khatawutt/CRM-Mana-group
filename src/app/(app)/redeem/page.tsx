@@ -8,6 +8,7 @@ import { getCustomer, listCustomers } from "@/lib/customers";
 import { pointBalance, rewardOptions, todaysRedemptions } from "@/lib/redemption";
 import { bangkokToday } from "@/lib/membership";
 import { couponBlocker } from "@/lib/campaigns";
+import { YEAR_END_CAMPAIGN, YEAR_END_REDEEM_FROM } from "@/lib/year-end-coupon";
 import { formatDateTime, fullName, maskPhone } from "@/lib/format";
 import { TierChip } from "@/components/chips";
 import { PointsCampaignBanner } from "@/components/points-campaign-banner";
@@ -41,6 +42,7 @@ export default async function RedeemPage({ searchParams }: PageProps<"/redeem">)
             status: coupons.status,
             expiresAt: coupons.expiresAt,
             campaignName: campaigns.name,
+            campaignCode: campaigns.code,
             discountText: campaigns.discountText,
           })
           .from(coupons)
@@ -53,7 +55,8 @@ export default async function RedeemPage({ searchParams }: PageProps<"/redeem">)
         campaignName: c.campaignName,
         discountText: c.discountText,
         expiresAt: c.expiresAt,
-        blocker: couponBlocker(c, todayStr),
+        billEarned: c.campaignCode === YEAR_END_CAMPAIGN,
+        blocker: couponBlocker(c, todayStr) ?? (c.campaignCode === YEAR_END_CAMPAIGN && todayStr < YEAR_END_REDEEM_FROM ? "ใช้ได้ตั้งแต่ 1 ม.ค. 2570" : null),
       }))
     : [];
   const branchList = await db.select({ id: branchTable.id, name: branchTable.name }).from(branchTable);

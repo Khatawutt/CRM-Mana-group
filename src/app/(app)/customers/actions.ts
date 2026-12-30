@@ -23,6 +23,7 @@ import { customerCode, isValidThaiMobile, normalizePhone, toSatang } from "@/lib
 import { pickTier, pointsForBill, TIER_WINDOW_DAYS } from "@/lib/membership";
 import { findByPhone } from "@/lib/customers";
 import { ensureLaunchPointsReset } from "@/lib/points-reset";
+import { exactMoneySatang, issueYearEndCouponForBill } from "@/lib/year-end-coupon";
 
 export type FormState = {
   error?: string;
@@ -185,7 +186,7 @@ export async function recordVisitAction(_prev: FormState, fd: FormData): Promise
 
   const net = toSatang(v.amount);
   await ensureLaunchPointsReset();
-  let result: { points: number; upgradedTo: string | null };
+  let result: { points: number; upgradedTo: string | null; couponCode: string | null };
   try {
     result = await db.transaction(async (tx) => {
       const [t] = await tx
@@ -219,7 +220,11 @@ export async function recordVisitAction(_prev: FormState, fd: FormData): Promise
         await tx.update(memberships).set({ tierId: target.id, tierChangedAt: new Date() }).where(eq(memberships.id, m.id));
         upgradedTo = target.name;
       }
-      return { points, upgradedTo };
+      const couponCode = await issueYearEndCouponForBill(
+        tx, t, branch.code,
+        fd.get("yearEndDineIn") === "on" && exactMoneySatang(fd.get("amount")) === net,
+      );
+      return { points, upgradedTo, couponCode };
     });
   } catch (e) {
     if (isUniqueViolation(e)) return { error: `บิล ${v.billNo} ของ ${branch.name} ถูกบันทึกไปแล้ว (กันบันทึกซ้ำ)` };
@@ -228,12 +233,18 @@ export async function recordVisitAction(_prev: FormState, fd: FormData): Promise
 
   await logAudit({
     userId: user.id, action: "visit.record", entity: "customer", entityId: v.customerId, branchId: v.branchId,
-    details: { billNo: v.billNo, amount: v.amount, points: result.points, upgradedTo: result.upgradedTo },
+    details: { billNo: v.billNo, amount: v.amount, points: result.points, upgradedTo: result.upgradedTo, couponCode: result.couponCode },
   });
   revalidatePath(`/customers/${v.customerId}`);
+  if (result.couponCode) {
+    revalidatePath("/member/privileges");
+    revalidatePath("/campaigns");
+    revalidatePath("/redeem");
+  }
   return {
     ok: `บันทึกบิล ${v.billNo} แล้ว` + (result.points ? ` · +${result.points} แต้ม` : "") +
-      (result.upgradedTo ? ` · อัปเกรดเป็น ${result.upgradedTo}` : ""),
+      (result.upgradedTo ? ` · อัปเกรดเป็น ${result.upgradedTo}` : "") +
+      (result.couponCode ? ` · ได้รับคูปอง 200 บาท ${result.couponCode} (ใช้ 1–31 ม.ค. 2570)` : ""),
   };
 }
 

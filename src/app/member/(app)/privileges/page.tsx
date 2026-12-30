@@ -6,6 +6,7 @@ import { requireMember } from "@/lib/member-session";
 import { getMemberOverview } from "@/lib/member-data";
 import { bangkokToday } from "@/lib/membership";
 import { couponBlocker } from "@/lib/campaigns";
+import { YEAR_END_CAMPAIGN, YEAR_END_REDEEM_FROM } from "@/lib/year-end-coupon";
 import { formatBaht, formatDate } from "@/lib/format";
 import { isPointsTestPhase } from "@/lib/points-campaign";
 import { PointsCampaignBanner } from "@/components/points-campaign-banner";
@@ -30,6 +31,7 @@ export default async function PrivilegesPage() {
         status: coupons.status,
         expiresAt: coupons.expiresAt,
         campaignName: campaigns.name,
+        campaignCode: campaigns.code,
         discountText: campaigns.discountText,
       })
       .from(coupons)
@@ -68,7 +70,7 @@ export default async function PrivilegesPage() {
                     <p className="font-semibold text-emerald">{c.campaignName}</p>
                     <p className="text-sm">{c.discountText}</p>
                   </div>
-                  <span className="chip bg-emerald text-ivory">ใช้ได้</span>
+                  <span className="chip bg-emerald text-ivory">{c.campaignCode === YEAR_END_CAMPAIGN && today < YEAR_END_REDEEM_FROM ? "ใช้ได้ 1 ม.ค." : "ใช้ได้"}</span>
                 </div>
                 {c.expiresAt && <p className="mt-1.5 text-[11px] text-muted">หมดเขต {formatDate(c.expiresAt)}</p>}
               </li>

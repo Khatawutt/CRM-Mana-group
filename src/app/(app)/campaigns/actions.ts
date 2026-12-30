@@ -9,6 +9,7 @@ import { requirePermission, type CurrentUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { listCustomers } from "@/lib/customers";
 import { generateCouponCode } from "@/lib/campaigns";
+import { YEAR_END_CAMPAIGN } from "@/lib/year-end-coupon";
 import { bangkokToday } from "@/lib/membership";
 
 export type CampaignState = { error?: string; ok?: string } | null;
@@ -49,6 +50,7 @@ export async function createCampaignAction(_prev: CampaignState, fd: FormData): 
     endsAt: fd.get("endsAt"),
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (parsed.data.code === YEAR_END_CAMPAIGN) return { error: "รหัสนี้สงวนสำหรับแคมเปญตามยอดบิล" };
 
   try {
     const [created] = await db
@@ -104,6 +106,7 @@ export async function issueCouponsAction(_prev: CampaignState, fd: FormData): Pr
   const [campaign] = await db.select().from(campaigns).where(eq(campaigns.id, campaignId));
   if (!campaign) return { error: "ไม่พบแคมเปญ" };
   if (!campaign.active) return { error: "แคมเปญนี้ถูกปิดใช้งานอยู่" };
+  if (campaign.code === YEAR_END_CAMPAIGN) return { error: "แคมเปญนี้แจกตามบิลที่เข้าเงื่อนไขเท่านั้น ห้ามแจกทั้งกลุ่ม" };
 
   // Latest marketing consent per customer (PDPA: only issue marketing campaigns to consented customers).
   const consentRows = await db

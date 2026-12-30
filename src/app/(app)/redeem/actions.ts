@@ -9,6 +9,7 @@ import { requirePermission, type CurrentUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { bangkokToday, canReverseRedemption, redeemBlocker } from "@/lib/membership";
 import { couponBlocker } from "@/lib/campaigns";
+import { YEAR_END_CAMPAIGN, exactMoneySatang, redeemYearEndCouponForBill } from "@/lib/year-end-coupon";
 import { formatBaht } from "@/lib/format";
 import { ensureLaunchPointsReset } from "@/lib/points-reset";
 
@@ -130,43 +131,46 @@ export async function redeemCouponAction(_prev: RedeemState, fd: FormData): Prom
   }
   const couponId = Number(fd.get("couponId"));
   const branchId = user.branchId ?? Number(fd.get("branchId"));
-  if (!couponId || !branchId) return { error: "ข้อมูลคูปองหรือสาขาไม่ครบ" };
+  if (!Number.isInteger(couponId) || couponId <= 0 || !Number.isInteger(branchId) || branchId <= 0) return { error: "ข้อมูลคูปองหรือสาขาไม่ครบ" };
 
-  const result = await db.transaction(async (tx) => {
-    const [row] = await tx
-      .select({ coupon: coupons, campaignName: campaigns.name, discountText: campaigns.discountText })
-      .from(coupons)
-      .innerJoin(campaigns, eq(campaigns.id, coupons.campaignId))
-      .where(eq(coupons.id, couponId))
-      .for("update");
-    if (!row) return { error: "ไม่พบคูปอง" } as const;
-    const blocker = couponBlocker(row.coupon, bangkokToday());
-    if (blocker) return { error: blocker } as const;
-
-    await tx
-      .update(coupons)
-      .set({ status: "used", usedAt: new Date(), usedBranchId: branchId, usedById: user.id })
-      .where(eq(coupons.id, couponId));
-    return {
-      customerId: row.coupon.customerId,
-      code: row.coupon.code,
-      campaignName: row.campaignName,
-      discountText: row.discountText,
-    } as const;
-  });
-
+  let result: { error: string } | { customerId: number; code: string; campaignName: string; discountText: string };
+  try {
+    result = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({ coupon: coupons, campaignCode: campaigns.code, campaignName: campaigns.name, discountText: campaigns.discountText })
+        .from(coupons)
+        .innerJoin(campaigns, eq(campaigns.id, coupons.campaignId))
+        .where(eq(coupons.id, couponId))
+        .for("update");
+      if (!row) return { error: "ไม่พบคูปอง" };
+      if (row.campaignCode === YEAR_END_CAMPAIGN) {
+        return redeemYearEndCouponForBill(tx, {
+          couponId, branchId, userId: user.id,
+          billNo: String(fd.get("couponBillNo") ?? ""),
+          amountSatang: exactMoneySatang(fd.get("couponAmount")),
+          noOtherPromo: fd.get("couponConfirmed") === "on", now: new Date(),
+        });
+      }
+      const blocker = couponBlocker(row.coupon, bangkokToday());
+      if (blocker) return { error: blocker };
+      await tx.update(coupons).set({
+        status: "used", usedAt: new Date(), usedBranchId: branchId, usedById: user.id,
+      }).where(eq(coupons.id, couponId));
+      return { customerId: row.coupon.customerId, code: row.coupon.code, campaignName: row.campaignName, discountText: row.discountText };
+    });
+  } catch (e) {
+    const err = e as { code?: string; cause?: { code?: string } };
+    if (err.code === "23505" || err.cause?.code === "23505") return { error: "บิล POS นี้ใช้คูปองไปแล้ว ห้ามใช้ซ้ำ" };
+    throw e;
+  }
   if ("error" in result) return { error: result.error };
-
   await logAudit({
-    userId: user.id,
-    action: "coupon.redeem",
-    entity: "customer",
-    entityId: result.customerId,
-    branchId,
-    details: { couponId, code: result.code, campaignName: result.campaignName },
+    userId: user.id, action: "coupon.redeem", entity: "customer", entityId: result.customerId,
+    branchId, details: { couponId, code: result.code, campaignName: result.campaignName,
+      billNo: fd.get("couponBillNo"), amount: fd.get("couponAmount") },
   });
   revalidatePath("/redeem");
   revalidatePath("/campaigns");
   revalidatePath("/member/privileges");
-  return { ok: `ใช้คูปอง ${result.code} (${result.discountText}) เรียบร้อยแล้ว` };
+  return { ok: `ใช้คูปอง ${result.code} (${result.discountText}) เรียบร้อยแล้ว · กรุณาบันทึกส่วนลดใน POS` };
 }
