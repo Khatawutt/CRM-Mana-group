@@ -186,7 +186,7 @@ export async function recordVisitAction(_prev: FormState, fd: FormData): Promise
 
   const net = toSatang(v.amount);
   await ensureLaunchPointsReset();
-  let result: { points: number; upgradedTo: string | null; couponCode: string | null };
+  let result: { points: number; upgradedTo: string | null; couponCodes: string[] };
   try {
     result = await db.transaction(async (tx) => {
       const [t] = await tx
@@ -220,11 +220,11 @@ export async function recordVisitAction(_prev: FormState, fd: FormData): Promise
         await tx.update(memberships).set({ tierId: target.id, tierChangedAt: new Date() }).where(eq(memberships.id, m.id));
         upgradedTo = target.name;
       }
-      const couponCode = await issueYearEndCouponForBill(
+      const couponCodes = await issueYearEndCouponForBill(
         tx, t, branch.code,
         fd.get("yearEndDineIn") === "on" && exactMoneySatang(fd.get("amount")) === net,
       );
-      return { points, upgradedTo, couponCode };
+      return { points, upgradedTo, couponCodes };
     });
   } catch (e) {
     if (isUniqueViolation(e)) return { error: `บิล ${v.billNo} ของ ${branch.name} ถูกบันทึกไปแล้ว (กันบันทึกซ้ำ)` };
@@ -233,10 +233,10 @@ export async function recordVisitAction(_prev: FormState, fd: FormData): Promise
 
   await logAudit({
     userId: user.id, action: "visit.record", entity: "customer", entityId: v.customerId, branchId: v.branchId,
-    details: { billNo: v.billNo, amount: v.amount, points: result.points, upgradedTo: result.upgradedTo, couponCode: result.couponCode },
+    details: { billNo: v.billNo, amount: v.amount, points: result.points, upgradedTo: result.upgradedTo, couponCodes: result.couponCodes },
   });
   revalidatePath(`/customers/${v.customerId}`);
-  if (result.couponCode) {
+  if (result.couponCodes.length) {
     revalidatePath("/member/privileges");
     revalidatePath("/campaigns");
     revalidatePath("/redeem");
@@ -244,7 +244,7 @@ export async function recordVisitAction(_prev: FormState, fd: FormData): Promise
   return {
     ok: `บันทึกบิล ${v.billNo} แล้ว` + (result.points ? ` · +${result.points} แต้ม` : "") +
       (result.upgradedTo ? ` · อัปเกรดเป็น ${result.upgradedTo}` : "") +
-      (result.couponCode ? ` · ได้รับคูปอง 200 บาท ${result.couponCode} (ใช้ 1–31 ม.ค. 2570)` : ""),
+      (result.couponCodes.length ? ` · ได้รับคูปอง 100 บาท ${result.couponCodes.length} ใบ: ${result.couponCodes.join(", ")} (ใช้ 1–31 ม.ค. 2570)` : ""),
   };
 }
 

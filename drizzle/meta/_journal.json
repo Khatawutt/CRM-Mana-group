@@ -64,6 +64,13 @@
       "when": 1798630000000,
       "tag": "0008_year_end_bill_coupons",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798670000000,
+      "tag": "0009_ratch_tiered_coupons",
+      "breakpoints": true
     }
   ]
 }

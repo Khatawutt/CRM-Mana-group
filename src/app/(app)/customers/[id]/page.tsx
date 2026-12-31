@@ -30,8 +30,8 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   const [yearEndCampaign] = bangkokToday() === YEAR_END_ISSUE_DAY
     ? await db.select({ id: campaigns.id }).from(campaigns).where(and(eq(campaigns.code, YEAR_END_CAMPAIGN), eq(campaigns.active, true))).limit(1)
     : [];
-  const gardenId = (await db.select({ id: branchTable.id }).from(branchTable).where(eq(branchTable.code, "GARDEN")).limit(1))[0]?.id;
-  const yearEndEnabled = !!yearEndCampaign && !!gardenId && (!user.branchId || user.branchId === gardenId);
+  const ratchId = (await db.select({ id: branchTable.id }).from(branchTable).where(eq(branchTable.code, "RATCHAYOTHIN")).limit(1))[0]?.id;
+  const yearEndEnabled = !!yearEndCampaign && !!ratchId && (!user.branchId || user.branchId === ratchId);
   const bName = (bid: number | null) => branchList.find((b) => b.id === bid)?.name ?? "—";
   const full = can(user.role, "customer.viewFull");
   const marketingOn = consents.marketing?.granted ?? false;

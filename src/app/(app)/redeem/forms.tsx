@@ -136,13 +136,13 @@ export function RedeemCouponForm({
       )}
       {coupons.some((c) => c.billEarned && !c.blocker) && (
         <fieldset className="space-y-2 rounded-lg border border-champagne bg-ivory p-3">
-          <legend className="px-1 text-sm font-semibold">SEE YOU IN 2027 · MANA Garden</legend>
+          <legend className="px-1 text-sm font-semibold">SEE YOU IN 2027 · MANA Ratchayothin</legend>
           <label className="label" htmlFor="couponBillNo">เลขบิล POS ที่จะใช้ส่วนลด</label>
           <input id="couponBillNo" name="couponBillNo" maxLength={40} className="input" placeholder="เลขที่บิล" />
           <label className="label" htmlFor="couponAmount">ยอดก่อนหักคูปอง (บาท)</label>
           <input id="couponAmount" name="couponAmount" type="text" inputMode="decimal" className="input" />
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="couponConfirmed" className="mt-1"/> ยืนยันรับประทานที่ร้าน MANA Garden และไม่ใช้โปรอื่นร่วม</label>
-          <p className="text-xs text-muted">ตรวจบิล POS ก่อนกดใช้ · เมื่อยืนยันแล้ว ลด 200 บาทใน POS โดยพนักงาน</p>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="couponConfirmed" className="mt-1"/> ยืนยันรับประทานที่ร้าน MANA Ratchayothin และไม่ใช้โปรอื่นร่วม</label>
+          <p className="text-xs text-muted">ตรวจบิล POS ก่อนกดใช้ · เมื่อยืนยันแล้ว ลด 100 บาทใน POS โดยพนักงาน</p>
         </fieldset>
       )}
       <Msg state={state} />

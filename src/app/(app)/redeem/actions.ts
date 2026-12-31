@@ -9,7 +9,7 @@ import { requirePermission, type CurrentUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { bangkokToday, canReverseRedemption, redeemBlocker } from "@/lib/membership";
 import { couponBlocker } from "@/lib/campaigns";
-import { YEAR_END_CAMPAIGN, exactMoneySatang, redeemYearEndCouponForBill } from "@/lib/year-end-coupon";
+import { LEGACY_YEAR_END_CAMPAIGN, YEAR_END_CAMPAIGN, exactMoneySatang, redeemYearEndCouponForBill } from "@/lib/year-end-coupon";
 import { formatBaht } from "@/lib/format";
 import { ensureLaunchPointsReset } from "@/lib/points-reset";
 
@@ -143,6 +143,7 @@ export async function redeemCouponAction(_prev: RedeemState, fd: FormData): Prom
         .where(eq(coupons.id, couponId))
         .for("update");
       if (!row) return { error: "ไม่พบคูปอง" };
+      if (row.campaignCode === LEGACY_YEAR_END_CAMPAIGN) return { error: "แคมเปญ Garden ไม่ได้เปิดใช้งาน กรุณาติดต่อหัวหน้างาน" };
       if (row.campaignCode === YEAR_END_CAMPAIGN) {
         return redeemYearEndCouponForBill(tx, {
           couponId, branchId, userId: user.id,
