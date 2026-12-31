@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { campaigns, coupons } from "@/db/schema";
 import { requirePagePermission } from "@/lib/session";
 import { CAMPAIGN_TYPE_LABEL } from "@/lib/campaigns";
+import { LEGACY_YEAR_END_CAMPAIGN, YEAR_END_CAMPAIGN } from "@/lib/year-end-coupon";
 import { SEGMENTS } from "@/lib/segments";
 import { formatDate } from "@/lib/format";
 import { CreateCampaignForm, IssueCouponsForm } from "./forms";
@@ -69,7 +70,9 @@ export default async function CampaignsPage() {
               </p>
             </div>
             <div className="flex flex-col items-end gap-2">
-              <IssueCouponsForm campaignId={c.id} disabled={!c.active} />
+              {c.code === LEGACY_YEAR_END_CAMPAIGN ? <span className="text-xs text-muted">ฉบับ Garden ไม่ได้เปิดใช้</span> : c.code === YEAR_END_CAMPAIGN ? (
+                  <span className="text-xs text-muted">แจกอัตโนมัติทุกยอด 2,026 บาท จากบิลรัชโยธิน วันที่ 31 ธ.ค. 2569 เท่านั้น</span>
+                ) : <IssueCouponsForm campaignId={c.id} disabled={!c.active} />}
               <div className="flex gap-2">
                 {c.targetSegment && (
                   <a
@@ -79,11 +82,11 @@ export default async function CampaignsPage() {
                     Export กลุ่มนี้
                   </a>
                 )}
-                <form action={toggleCampaignAction}>
+                {(c.code !== LEGACY_YEAR_END_CAMPAIGN || c.active) && <form action={toggleCampaignAction}>
                   <input type="hidden" name="campaignId" value={c.id} />
                   <input type="hidden" name="active" value={String(!c.active)} />
                   <button className="btn-ghost px-3 py-1 text-xs">{c.active ? "ปิดแคมเปญ" : "เปิดแคมเปญ"}</button>
-                </form>
+                </form>}
               </div>
             </div>
           </article>

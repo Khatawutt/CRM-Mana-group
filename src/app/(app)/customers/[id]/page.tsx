@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/db";
-import { branches as branchTable } from "@/db/schema";
+import { and, eq } from "drizzle-orm";
+import { bangkokToday } from "@/lib/membership";
+import { YEAR_END_CAMPAIGN, YEAR_END_ISSUE_DAY } from "@/lib/year-end-coupon";
+import { branches as branchTable, campaigns } from "@/db/schema";
 import { requirePagePermission } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { getCustomer } from "@/lib/customers";
@@ -24,6 +27,11 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   if (!data) notFound();
   const { customer: c, membership, stats, segment, consents } = data;
   const branchList = await db.select({ id: branchTable.id, name: branchTable.name }).from(branchTable);
+  const [yearEndCampaign] = bangkokToday() === YEAR_END_ISSUE_DAY
+    ? await db.select({ id: campaigns.id }).from(campaigns).where(and(eq(campaigns.code, YEAR_END_CAMPAIGN), eq(campaigns.active, true))).limit(1)
+    : [];
+  const ratchId = (await db.select({ id: branchTable.id }).from(branchTable).where(eq(branchTable.code, "RATCHAYOTHIN")).limit(1))[0]?.id;
+  const yearEndEnabled = !!yearEndCampaign && !!ratchId && (!user.branchId || user.branchId === ratchId);
   const bName = (bid: number | null) => branchList.find((b) => b.id === bid)?.name ?? "—";
   const full = can(user.role, "customer.viewFull");
   const marketingOn = consents.marketing?.granted ?? false;
@@ -185,7 +193,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           {can(user.role, "visit.record") && (
             <section className="card">
               <h2 className="mb-3 font-semibold">บันทึกการใช้บริการ</h2>
-              <RecordVisitForm customerId={c.id} branches={branchList} lockedBranchId={user.branchId} />
+              <RecordVisitForm customerId={c.id} branches={branchList} lockedBranchId={user.branchId} yearEndEnabled={yearEndEnabled} />
             </section>
           )}
 

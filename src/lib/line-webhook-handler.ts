@@ -83,7 +83,7 @@ function formatMemberSummary(
     `คุณ${member.firstName} (${member.code})`,
     `ระดับสมาชิก: ${member.tierName}`,
     `แต้มสะสมคงเหลือ: ${member.points.toLocaleString()} แต้ม${campaignNotice ? " (ช่วงทดสอบ)" : ""}`,
-    `คูปองที่ใช้ได้: ${member.activeCoupons} ใบ`,
+    `คูปองของคุณในระบบ: ${member.activeCoupons} ใบ`,
     ...(campaignNotice ? [campaignNotice.lineNotice] : []),
     `ดูบัตรสมาชิกและแลกสิทธิ์: ${appUrl}/member/login`,
   ];

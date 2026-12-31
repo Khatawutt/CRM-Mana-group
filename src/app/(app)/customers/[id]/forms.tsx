@@ -21,10 +21,12 @@ export function RecordVisitForm({
   customerId,
   branches,
   lockedBranchId,
+  yearEndEnabled = false,
 }: {
   customerId: number;
   branches: { id: number; name: string }[];
   lockedBranchId: number | null;
+  yearEndEnabled?: boolean;
 }) {
   const [state, action, pending] = useActionState(recordVisitAction, null);
   return (
@@ -58,6 +60,12 @@ export function RecordVisitForm({
           <input id="note" name="note" className="input" />
         </div>
       </div>
+      {yearEndEnabled && (
+        <label className="flex items-start gap-2 rounded-lg border border-champagne bg-ivory p-3 text-sm">
+          <input type="checkbox" name="yearEndDineIn" className="mt-1" />
+          <span><strong>SEE YOU IN 2027</strong><br />ยืนยันบิล POS ชำระแล้ว และรับประทานที่ MANA Ratchayothin<br />ทุกยอด 2,026 บาท ระบบแจกคูปอง 100 บาท 1 ใบอัตโนมัติ</span>
+        </label>
+      )}
       <Msg state={state} />
       <button className="btn-primary w-full" disabled={pending}>{pending ? "กำลังบันทึก…" : "บันทึกการใช้บริการ"}</button>
     </form>
